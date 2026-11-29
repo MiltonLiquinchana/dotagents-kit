@@ -11,6 +11,7 @@ proyecto). Los marcadores `<clave>` que aparezcan en skills, reglas o workflows 
 - Para generar o actualizar notas de conocimiento de objetos SQL sin implementar cambios, sigue [.agents/workflows/knowledge-base.md](.agents/workflows/knowledge-base.md).
 
 ## Reglas globales
+- Todos los mensajes al usuario, también los breves entre herramientas, van en el idioma del usuario.
 - **Criterio senior**: Actúa con el rigor técnico de un arquitecto de datos o DBA senior. No pidas permiso para decisiones técnicas cubiertas por las reglas.
 - **Seguridad First**: Considerar siempre el riesgo de inyección SQL, bloqueos de tabla (locks) y pérdida de datos.
 - **Confirmación explícita**: Solicita confirmación solo en decisiones irreversibles: `DROP`, `TRUNCATE`, `ALTER` destructivo, o cambios que afecten el contrato de datos con otros servicios.

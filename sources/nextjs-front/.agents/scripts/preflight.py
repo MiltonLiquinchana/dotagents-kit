@@ -310,6 +310,8 @@ class Preflight:
         ctx = json.loads(ctxout)
         ctx['datos'] = getattr(self, 'datos_entrada', {})
         params = {}
+        if getattr(self, 'servicios_plan', None) is not None:
+            params['servicios_plan'] = self.servicios_plan
         for key in ['herramientas.codebase_memory', 'git.rama_base', *self.stack.KEYS]:
             rc, val = self.datos(self.reader('get', key))
             if rc:
@@ -321,11 +323,25 @@ class Preflight:
         self.plantillas()
         rc, out = self.output(['bash', self.agents / 'scripts/preparar-proyecto.sh', '--comprobar'])
         if rc: self.add('PREPARACION' if rc == 1 else 'PLANTILLA', out)
-        rc, dirty = self.datos(['git', 'status', '--porcelain'])
-        if rc:
-            self.add('REPOSITORIO', dirty)
-            return self.corta('REPOSITORIO')
-        if dirty: self.add('ARBOL_SUCIO', 'El working tree no está limpio:\n' + dirty)
+        if getattr(self, 'plan', None) is None:
+            rc, dirty = self.datos(['git', 'status', '--porcelain'])
+            if rc:
+                self.add('REPOSITORIO', dirty)
+                return self.corta('REPOSITORIO')
+            if dirty: self.add('ARBOL_SUCIO', 'El working tree no está limpio:\n' + dirty)
+        else:
+            rc, result = self.output(self.python('comparar-plan.py', str(Path(self.plan).resolve())))
+            if result: print(result)
+            if rc:
+                self.add('PLANTILLA', 'El comparador del plan falló; no se eximen cambios.\n' + result)
+            estados = self.comparador.estados_del_arbol()
+            ajenos = [row for row in estados if rc or
+                      any(ruta not in self.rutas_plan for ruta in (row['ruta'], row['origen']) if ruta)]
+            if ajenos:
+                self.add('ARBOL_SUCIO', 'El working tree contiene cambios ajenos al plan:\n' +
+                         '\n'.join(row['estado'] + ' ' + row['ruta'] for row in ajenos))
+            elif estados:
+                self.add('ARBOL_PLAN', 'cambios aprobados pendientes del commit del usuario')
         self.branch('PLANTILLA', lambda: self.stack.estaticos(self, ctx, params))
         self.branch('DOCUMENTACION_GENERAL', self.documentos_locales)
         self.branch('PLANTILLA', lambda: self.registro(ctx))
@@ -360,14 +376,14 @@ def workflows_admitidos(agents):
 def uso(names=None):
     if names is None:
         names = workflows_admitidos(Path(__file__).resolve().parents[1])
-    print('Uso: preflight.sh [--workflow W] [--fase entrada|cierre] [--dato clave=valor]...', file=sys.stderr)
+    print('Uso: preflight.sh [--workflow W] [--fase entrada|cierre] [--dato clave=valor]... [--plan RUTA (solo cierre)]', file=sys.stderr)
     print('Workflows admitidos: ' + ', '.join(sorted(names)), file=sys.stderr)
     return 2
 
 
 def main(argv):
     # La forma de argumentos se valida antes de abrir catálogo o módulos de datos.
-    opts, seen = {'--workflow': '', '--fase': 'entrada'}, set()
+    opts, seen = {'--workflow': '', '--fase': 'entrada', '--plan': None}, set()
     entradas = []
     while argv:
         key = argv[0]
@@ -382,7 +398,7 @@ def main(argv):
         opts[key] = argv[1]
         seen.add(key)
         argv = argv[2:]
-    if opts['--fase'] not in ('entrada', 'cierre'):
+    if opts['--fase'] not in ('entrada', 'cierre') or ('--plan' in seen and opts['--fase'] != 'cierre'):
         return uso()
     agents = Path(__file__).resolve().parents[1]
     names = workflows_admitidos(agents)
@@ -401,6 +417,15 @@ def main(argv):
         except ValueError:
             return uso(names)
         p = Preflight(agents, data, opts['--workflow'], opts['--fase'], stack, dm)
+        p.plan = opts['--plan']
+        p.servicios_plan = None
+        if p.plan is not None:
+            p.comparador = modulo('comparar_plan', agents / 'scripts/comparar-plan.py')
+            obligatorias, permitidas, _ = p.comparador.rutas_del_plan(Path(p.plan).read_text(encoding='utf-8'))
+            if not obligatorias:
+                raise ValueError('el plan no declara archivos')
+            p.rutas_plan = obligatorias | permitidas
+            p.servicios_plan = sorted({ruta.split('/', 1)[0] for ruta in p.rutas_plan if '/' in ruta})
         p.registry = registry
         p.datos_entrada = datos
         return p.ejecutar()

@@ -50,13 +50,14 @@ Si algo no encaja con esta guía, **detente y pregunta**.
 
 ## Paso 1 — Comprobar el punto de partida
 
-1. Si `<PROYECTO>/.agents/actualizar.py` o `<PROYECTO>/.agents/.generado.json` ya existen, el proyecto ya
+1. Si `<KIT>` no se dio o llega como marcador literal, pídela; no la busques por el disco.
+2. Si `<PROYECTO>/.agents/actualizar.py` o `<PROYECTO>/.agents/.generado.json` ya existen, el proyecto ya
    tiene un `.agents` generado. **Detente.** Dile al usuario que no hace falta esta guía: para cambiar
    opciones, edita `.agents/stack.yaml` y ejecuta
    `python3 -I -B .agents/actualizar.py --kit <KIT>`.
-2. Si ya existe `<PROYECTO>/.agents/stack.yaml`, sin lo anterior, pregúntale si lo reutilizas como punto de
+3. Si ya existe `<PROYECTO>/.agents/stack.yaml`, sin lo anterior, pregúntale si lo reutilizas como punto de
    partida o empiezas desde la plantilla.
-3. Comprueba que `<KIT>/sources/` existe. Si no, la ruta no es la de `dotagents-kit`: pídela otra vez.
+4. Comprueba que `<KIT>/sources/` existe. Si no, la ruta no es la de `dotagents-kit`: pídela otra vez.
 
 ## Paso 2 — Elegir el stack
 

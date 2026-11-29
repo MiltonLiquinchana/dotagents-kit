@@ -66,6 +66,8 @@ Antes de escribir código o SQL, aplica las comprobaciones del gate en `.agents/
 - Siempre validar compatibilidad de tipos con las FKs usando `schema_<conexión>` antes de proponer.
 - No reindexes (`python3 -I -B .agents/scripts/codebase-memory.py --indexar`) desde aquí.
 
+Enumera una viñeta por archivo bajo `## Archivos a crear o modificar`, con ruta desde la raíz y acción. Para un renombre escribe `origen` → `destino` (también se admite ->); la última ruta entre comillas invertidas es el destino. Para retirar del índice conservando el archivo en disco, escribe `git rm --cached` y su ruta entre comillas invertidas. Las rutas ignoradas o excluidas se declaran igualmente y se comprueban solo por existencia, sin abrirlas.
+
 ## Comprobación de versiones (antes de proponer código)
 
 Antes de escribir cualquier SQL propuesto, responde internamente estas cuatro preguntas (comprobación interna; no añade una sección al plan):

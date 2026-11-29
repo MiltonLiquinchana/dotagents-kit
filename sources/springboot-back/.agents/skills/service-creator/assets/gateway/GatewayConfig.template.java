@@ -26,6 +26,10 @@ public class GatewayConfig {
     // identifican la request y el gateway que la procesó.
     private static final String X_REQUEST_SOURCE = "X-Request-Source";
     private static final String X_GATEWAY = "X-Gateway";
+    private static final String ORIGEN_GATEWAY = "gateway";
+// si devops.infraestructura=jenkins-kubernetes
+    private static final String SUFIJO_SERVICIO = "-service";
+// fin
 
     /**
      * Una ruta por servicio. La repetición del bloque de ejemplo por cada servicio la
@@ -50,10 +54,10 @@ public class GatewayConfig {
 // si devops.infraestructura=ninguna
                                                 .addRequestHeader(X_GATEWAY, "api-__BASE_RUTA__-__ENTORNO__")
 // fin
-                                                .addRequestHeader(X_REQUEST_SOURCE, "gateway")
+                                                .addRequestHeader(X_REQUEST_SOURCE, ORIGEN_GATEWAY)
                                                 .retry(3))
 // si devops.infraestructura=jenkins-kubernetes
-                                .uri("lb://__BASE_RUTA__-" + properties.sufijo() + "-service"))
+                                .uri("lb://__BASE_RUTA__-" + properties.sufijo() + SUFIJO_SERVICIO))
 // fin
 // si devops.infraestructura=ninguna
                                 .uri("http://localhost:__PUERTO_RUTA__"))

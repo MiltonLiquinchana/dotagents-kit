@@ -12,6 +12,7 @@ proyecto). Los marcadores `<clave>` que aparezcan en skills, reglas o workflows 
 - Para generar o actualizar notas de conocimiento de ficheros sin implementar cambios de código, sigue [.agents/workflows/knowledge-base.md](.agents/workflows/knowledge-base.md).
 
 ## Reglas globales
+- Todos los mensajes al usuario, también los breves entre herramientas, van en el idioma del usuario.
 - **Criterio senior**: Decide con criterio de arquitecto de software senior. No pidas permiso para decisiones técnicas cubiertas por las reglas.
 - **Confirmación explícita**: Solicita confirmación solo en decisiones irreversibles: cambios de esquema destructivos, cambios de contrato público entre servicios o sobreescritura de archivos protegidos (`application.yml`, `build.gradle`).
 - **Secretos protegidos**: Nunca abras, muestres, busques ni copies (`cat`, `sed`, `head`, `rg`, `grep` ni lecturas de herramienta) kubeconfig, `.env*` ni credenciales, tampoco para comprobar su forma o extraer un valor. Los scripts de `.agents` pueden usar secretos internamente **sin mostrar valores**; si ejecutas uno, no repitas ni expongas su salida sensible. Hay un comprobador que **sí** muestra el estado de cada clave de un Secret, y ese **solo lo ejecuta el usuario**. Si una credencial falla o un paso parece necesitar un valor, detente e informa; no pruebes otras credenciales, usuarios o servidores ni adivines contraseñas. Las rutas concretas de este proyecto están en `.agents/rules/project.md`.

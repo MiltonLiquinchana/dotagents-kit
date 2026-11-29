@@ -42,12 +42,12 @@ public class ExceptionController {
 
     /**
      * Maneja cualquier excepción no controlada. Registra la traza en el log (ERROR) y
-     * devuelve 500 con el mensaje de la excepción.
+     * devuelve 500 con un mensaje genérico.
      */
     @ExceptionHandler(Exception.class)
     public final ResponseEntity<ExceptionResponse> handleAllException(Exception ex, WebRequest request) {
         log.error("Excepción interna del servidor no controlada: ", ex);
-        ExceptionResponse exceptionResponse = new ExceptionResponse(ex.getMessage(), "ERROR_INTERNO");
+        ExceptionResponse exceptionResponse = new ExceptionResponse("Error interno del servidor"__CODIGO["ERROR_INTERNO"]__);
         return new ResponseEntity<>(exceptionResponse, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
@@ -57,7 +57,7 @@ public class ExceptionController {
     @ExceptionHandler(CustomNotFoundException.class)
     public final ResponseEntity<ExceptionResponse> handleCustomNotFoundException(CustomNotFoundException ex, WebRequest request) {
         log.warn("Recurso no encontrado: {}", ex.getMessage());
-        ExceptionResponse exceptionResponse = new ExceptionResponse(ex.getMessage(), ex.getCodigo());
+        ExceptionResponse exceptionResponse = new ExceptionResponse(ex.getMessage()__CODIGO[ex.getCodigo()]__);
         return new ResponseEntity<>(exceptionResponse, HttpStatus.NOT_FOUND);
     }
 
@@ -67,7 +67,7 @@ public class ExceptionController {
     @ExceptionHandler(CustomConflictException.class)
     public final ResponseEntity<ExceptionResponse> handleCustomConflictException(CustomConflictException ex, WebRequest request) {
         log.warn("Conflicto de negocio detectado: {}", ex.getMessage());
-        ExceptionResponse exceptionResponse = new ExceptionResponse(ex.getMessage(), ex.getCodigo());
+        ExceptionResponse exceptionResponse = new ExceptionResponse(ex.getMessage()__CODIGO[ex.getCodigo()]__);
         return new ResponseEntity<>(exceptionResponse, HttpStatus.CONFLICT);
     }
 
@@ -79,9 +79,7 @@ public class ExceptionController {
     @ExceptionHandler(JpaSystemException.class)
     public ResponseEntity<ExceptionResponse> handleSQLException(JpaSystemException ex, WebRequest request) {
         log.error("Error del sistema de persistencia (JPA): ", ex);
-        Throwable rootCause = ex.getRootCause();
-        String message = rootCause != null ? rootCause.getMessage() : ex.getMessage();
-        ExceptionResponse exceptionResponse = new ExceptionResponse(message, "CONFLICTO");
+        ExceptionResponse exceptionResponse = new ExceptionResponse("Error de persistencia"__CODIGO["CONFLICTO"]__);
         return new ResponseEntity<>(exceptionResponse, HttpStatus.CONFLICT);
     }
 // fin
@@ -95,7 +93,7 @@ public class ExceptionController {
             WebRequest request) {
         log.warn("Request JSON inválido: {}", ex.getMessage());
         ExceptionResponse exceptionResponse = new ExceptionResponse(
-                "La petición no es un JSON válido o un campo de fecha no cumple el formato esperado", "DATOS_INVALIDOS");
+                "La petición no es un JSON válido o un campo de fecha no cumple el formato esperado"__CODIGO["DATOS_INVALIDOS"]__);
         return new ResponseEntity<>(exceptionResponse, HttpStatus.BAD_REQUEST);
     }
 
@@ -114,7 +112,7 @@ public class ExceptionController {
                         fieldError.getDefaultMessage(),
                         "Error de validación"))
                 .collect(Collectors.joining(", "));
-        ExceptionResponse exceptionResponse = new ExceptionResponse(messages, "DATOS_INVALIDOS");
+        ExceptionResponse exceptionResponse = new ExceptionResponse(messages__CODIGO["DATOS_INVALIDOS"]__);
         return new ResponseEntity<>(exceptionResponse, HttpStatus.BAD_REQUEST);
     }
 }

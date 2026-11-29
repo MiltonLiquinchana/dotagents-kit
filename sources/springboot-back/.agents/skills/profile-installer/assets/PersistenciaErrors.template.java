@@ -11,6 +11,6 @@ import org.springframework.web.bind.annotation.*;
 public class PersistenciaErrors {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ExceptionResponse> duplicate(DataIntegrityViolationException ex) {
-        return ResponseEntity.status(409).body(new ExceptionResponse("Conflicto de datos","CONFLICTO"));
+        return ResponseEntity.status(409).body(new ExceptionResponse("Conflicto de datos"__CODIGO["CONFLICTO"]__));
     }
 }

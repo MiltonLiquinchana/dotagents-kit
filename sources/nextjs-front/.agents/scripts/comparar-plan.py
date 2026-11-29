@@ -7,13 +7,15 @@ Uso:
 Cómo funciona:
 - Del plan extrae las rutas listadas como viñetas (listas con `-`, `*` o `n.`) bajo
   encabezados que mencionen archivos u objetos ("Archivos a crear o modificar",
-  "Archivos afectados", "Objetos de BD involucrados", ...). Solo cuentan las rutas
-  de la primera pareja de tildes invertidas de cada viñeta: la de último segmento con
-  extensión (como antes), o con nombre exacto Dockerfile, Jenkinsfile, Makefile,
-  Containerfile o gradlew, o un oculto exacto .gitignore, .dockerignore, .cbmignore
-  o .gitattributes; en estos dos últimos casos la ruta completa no puede contener
-  espacios, `|`, `*` ni `?`, ni terminar en `/`. Un pipeline sin extensión con otro nombre
-  no se reconoce; nómbralo en el plan con extensión o amplía la lista.
+  "Archivos afectados", "Objetos de BD involucrados", ...).
+- Una viñeta normal declara una ruta (primera pareja de comillas invertidas).
+  En `origen` → `destino` o `origen` -> `destino`, la última pareja es el destino:
+  el origen debe desaparecer del árbol y figurar como R a ese destino o D.
+  En una retirada con `git rm --cached` y una ruta, se exige D en el índice
+  y que el archivo siga en disco. Las rutas excluidas o ignoradas se comprueban
+  solo por existencia, sin abrirlas. Las operaciones explícitas no se omiten.
+- Se reconocen extensiones, Dockerfile, Jenkinsfile, Makefile, Containerfile,
+  gradlew y los ocultos .gitignore, .dockerignore, .cbmignore y .gitattributes.
 - Las rutas bajo encabezados que mencionen "prueba" son permitidas, no obligatorias.
 - --solo-plan valida que haya una sección de archivos con al menos una ruta;
   no consulta git y devuelve 0 si existe o 2 si falta.
@@ -55,53 +57,88 @@ def es_ruta(ruta):
     return False
 
 
-def rutas_del_plan(texto):
-    obligatorias, permitidas = set(), set()
-    seccion = None
-    nivel = 0
-    encabezados = []
+def operaciones_del_plan(texto):
+    operaciones, encabezados = [], []
+    seccion, nivel = None, 0
     for linea in texto.splitlines():
         m = ENCABEZADO.match(linea)
         if m:
-            profundidad, titulo = len(m.group(1)), m.group(2)
+            profundidad, titulo = len(m[1]), m[2]
             if seccion is not None and profundidad > nivel:
                 continue
             enc = titulo.lower()
-            seccion = (permitidas if "prueba" in enc else obligatorias
-                       if any(p in enc for p in ("archivo", "objeto", "afectados"))
-                       else None)
+            seccion = ('permitida' if "prueba" in enc else 'obligatoria'
+                       if any(p in enc for p in ("archivo", "objeto", "afectados")) else None)
             nivel = profundidad
-            if seccion is obligatorias:
+            if seccion == 'obligatoria':
                 encabezados.append(titulo)
             continue
         if seccion is None or not VINETA.match(linea):
             continue
-        primera = re.search(r"`([^`]+)`", linea)
-        if primera:
-            ruta = primera.group(1).strip()
-            if es_ruta(ruta):
-                seccion.add(ruta)
+        citas = list(re.finditer(r"`([^`]+)`", linea))
+        if not citas:
+            continue
+        tipo, origen = 'normal', None
+        if re.search(r'git\s+rm\s+--cached\b', linea):
+            rutas = [m[1].strip() for m in citas if es_ruta(m[1].strip())]
+            ruta = rutas[-1] if rutas else ''
+            tipo = 'indice'
+        elif len(citas) >= 2 and re.search(r'→|->', linea[citas[0].end():citas[-1].start()]):
+            origen, ruta = citas[0][1].strip(), citas[-1][1].strip()
+            tipo = 'renombre'
+            if not es_ruta(origen):
+                continue
+        else:
+            ruta = citas[0][1].strip()
+        if es_ruta(ruta):
+            operaciones.append({'tipo': tipo, 'ruta': ruta, 'origen': origen,
+                                'obligatoria': seccion == 'obligatoria'})
+    return operaciones, encabezados
+
+
+def rutas_del_plan(texto):
+    obligatorias, permitidas = set(), set()
+    operaciones, encabezados = operaciones_del_plan(texto)
+    for op in operaciones:
+        target = obligatorias if op['obligatoria'] else permitidas
+        target.add(op['ruta'])
+        if op['origen']:
+            target.add(op['origen'])
     return obligatorias, permitidas, encabezados
 
 
-def rutas_del_arbol(ignorar):
-    rutas = set()
+def estados_del_arbol():
     out = subprocess.run(
         ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
         capture_output=True, text=True, check=True
     ).stdout
+    return parsear_estados(out)
+
+
+def parsear_estados(out):
+    result = []
     entradas = iter(out.split("\0"))
     for entrada in entradas:
         if len(entrada) < 4:
             continue
         estado, ruta = entrada[:2], entrada[3:]
-        # En -z, renombres/copias llevan destino primero y origen después.
-        if "R" in estado or "C" in estado:
-            next(entradas, None)
-        if any(ruta.startswith(p) for p in (*EXCLUIDOS, *ignorar)):
-            continue
-        rutas.add(ruta)
-    return rutas
+        origen = next(entradas, None) if 'R' in estado or 'C' in estado else None
+        result.append({'estado': estado, 'ruta': ruta, 'origen': origen})
+    return result
+
+
+def rutas_del_arbol(ignorar):
+    return {row['ruta'] for row in estados_del_arbol()
+            if not any(row['ruta'].startswith(p) for p in (*EXCLUIDOS, *ignorar))}
+
+
+def clase_ruta(ruta, ignorar):
+    if any(ruta.startswith(p) for p in (*EXCLUIDOS, *ignorar)):
+        return 'excluida'
+    rc = subprocess.run(['git', 'check-ignore', '-q', '--', ruta]).returncode
+    if rc not in (0, 1):
+        raise ValueError('No se pudo comprobar si una ruta está ignorada.')
+    return 'ignorada' if rc == 0 else None
 
 
 def main():
@@ -137,9 +174,37 @@ def main():
         print(f"OK: el plan declara {len(rutas_plan)} archivos y {len(rutas_pruebas)} pruebas permitidas{sufijo_ignorados}")
         return 0
 
-    rutas_arbol = rutas_del_arbol(args.ignorar)
-    faltan = sorted(rutas_plan - rutas_arbol)
+    operaciones, _ = operaciones_del_plan(plan.read_text(encoding="utf-8"))
+    estados = estados_del_arbol()
+    rutas_arbol = {row['ruta'] for row in estados
+                   if not any(row['ruta'].startswith(p) for p in (*EXCLUIDOS, *args.ignorar))}
+    especiales, errores = set(), []
+    for op in operaciones:
+        ruta, origen = op['ruta'], op['origen']
+        if not op['obligatoria'] and ruta not in rutas_arbol:
+            continue
+        if op['tipo'] == 'renombre':
+            especiales.update((ruta, origen))
+            aplicado = any(('R' in row['estado'] and row['origen'] == origen and row['ruta'] == ruta)
+                           or ('D' in row['estado'] and row['ruta'] == origen) for row in estados)
+            if Path(origen).exists() or Path(origen).is_symlink() or not Path(ruta).exists() or not aplicado:
+                errores.append('renombrado no aplicado: ' + origen + ' → ' + ruta)
+        elif op['tipo'] == 'indice':
+            especiales.add(ruta)
+            if not Path(ruta).exists() or not any(row['ruta'] == ruta and row['estado'][0] == 'D' for row in estados):
+                errores.append('retirada del índice no aplicada: ' + ruta)
+        else:
+            clase = clase_ruta(ruta, args.ignorar)
+            if clase:
+                especiales.add(ruta)
+                if Path(ruta).exists():
+                    print(ruta + ': existe (' + clase + ')')
+                else:
+                    errores.append('falta ruta ' + clase + ': ' + ruta)
+    faltan = sorted(rutas_plan - rutas_arbol - especiales)
     sobran = sorted(rutas_arbol - rutas_plan - rutas_pruebas)
+    for error in errores:
+        print('FALLO: ' + error)
 
     if faltan:
         print("FALLO: faltan archivos declarados en el plan:")
@@ -149,7 +214,7 @@ def main():
         print("FALLO: hay archivos no declarados en el plan:")
         for r in sobran:
             print(f"  - {r}")
-    if not faltan and not sobran:
+    if not faltan and not sobran and not errores:
         print(f"OK: el árbol coincide con el plan ({len(rutas_plan)} archivos){sufijo_ignorados}")
         return 0
     return 1

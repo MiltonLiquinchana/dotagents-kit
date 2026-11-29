@@ -63,6 +63,8 @@ def condicion_activa(ctx, key, row):
 def aplicabilidad_servicio(root, ctx, key, row, service):
     # api_error: si no exponen controladores, no se evalúan; si tienen @RestController sin manejador -> no_determinable handled in detector
     if key.startswith('api_error.'):
+        if service == ctx.get('gateway'):
+            return False, 'gateway: api_error no aplica'
         if service in ('*', None):
             return False, ''
         svc = root / service / 'src/main/java'
@@ -377,6 +379,8 @@ def estrategia_fisica_jpa(root, service='*', value='', completo=False, ctx=None,
 
 
 def api_error(root, service='*', value=None, completo=False, ctx=None, row=None, **k):
+    if service == (ctx or {}).get('gateway'):
+        return dict(_result('coincide', 'gateway: api_error no aplica'), informativo=True)
     field=(row or {}).get('clave','').split('.')[-1]
     src=root/service/'src/main/java'
     java=sorted(src.rglob('*.java'))

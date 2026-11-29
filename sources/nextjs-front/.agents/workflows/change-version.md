@@ -4,9 +4,7 @@ description: Planificar y aprobar un cambio de versión del front y su documenta
 
 # Cambiar una versión del front
 
-Para toda la documentación de este workflow, antes y después de escribir, sigue la regla de ejecución
-de `.agents/workflows/preparar-documentacion.md` (una orden que escribe por llamada, esperar y leer
-su resultado antes de la siguiente).
+Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
 
 1. **Preflight y diagnóstico inicial.**
    - Ejecuta `bash .agents/scripts/preflight.sh --workflow change-version --fase entrada`. Conserva salida y exit: los códigos y clases están en `.agents/config/codigos.yaml`. Exit 1 detiene; PREPARACION solo permite proponer el comando con permiso y repetir, nunca seguir como pendiente. Exit 2 es error de uso. Exit 0 permite elaborar el plan, sin dar por pasados controles omitidos.
@@ -20,7 +18,7 @@ su resultado antes de la siguiente).
    - `frontend-architect` prepara un único plan con tabla antes/después, motivo, `package.json` y lock afectados, compatibilidad y pruebas. No confundas Next, React y TypeScript.
 
 3. **Documentación y citas antes de escribir.**
-   - Sigue la regla de ejecución de `.agents/workflows/preparar-documentacion.md`: una orden que escribe por llamada, espera y lee el resultado antes de seguir.
+   - Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
    - Prepara/carga documentación de las versiones literales de destino aprobadas con `.agents/workflows/preparar-documentacion.md`, usando la excepción de change-version solo para `preparar` y `cargar` (nunca `asociar`). URL, asociaciones y archivos con aprobación explícita.
    - Citas de compatibilidad obtenidas con `documentacion.py preguntar ... --version V` entran al plan como `datos_verificados`. Si falta concretar una URL, se aprueba como enmienda del mismo plan.
    - Si no hay fuente en catálogo para una compatibilidad, el plan lo dice y propone ampliar catálogo o seguir sin cita; decide el usuario.
@@ -34,7 +32,7 @@ su resultado antes de la siguiente).
 6. **Escritura.** Tras las ediciones del stack por el usuario (si tocan), `file-writer` cambia solo los manifiestos y lock aprobados. La actualización del lock y sus comandos deben constar en el plan; pide permiso para instalaciones o descargas. No aceptes rangos para Next.
 
 7. **Asociación y archivo de documentación.** Ejecuta preparación/asociaciones aprobadas; archiva la versión anterior solo sin usuarios y con confirmación. Si se vuelve atrás, propone reactivar el notebook existente, sin duplicarlo. Conserva JSON, Markdown y salidas literales.
-   - Sigue la regla de ejecución de `.agents/workflows/preparar-documentacion.md`: una orden que escribe por llamada, espera y lee el resultado antes de seguir.
+   - Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
 
 8. **Verificación propia.**
    - `node .agents/scripts/comprobar-versiones.mjs`
@@ -48,3 +46,9 @@ su resultado antes de la siguiente).
    - Muestra versiones finales, comprobaciones propias y pendientes con remedio. Nunca muestres credenciales.
 
 Antes de aprobar cualquier plan, sigue `.agents/workflows/references/decisiones-stack.md`; consulta clases, remedios y códigos que resuelve este workflow en `.agents/config/codigos.yaml`.
+
+Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
+Si la herramienta puede abrir archivos en el editor, abre ese archivo; si no, facilita su ruta como enlace.
+En el chat deja un resumen de 5–10 líneas: qué cambia, cuántos archivos y riesgos, seguido del enlace y la pregunta de aprobación.
+Si el usuario pide ajustes, reescribe ese mismo archivo y explica qué cambió antes de volver a pedir aprobación.
+Al aprobar, forma `approved-plan.md` con el campo o bloque de aprobación que ya exige el consumidor: `aprobacion` con el texto literal del usuario y `fecha` en formato ISO-8601, seguido del contenido de `plan-propuesto.md` copiado sin cambios. Para operaciones destructivas, la aprobación debe nombrar explícitamente la operación, como exige el contrato vigente. «Literal» se refiere al cuerpo del plan, no al bloque de aprobación. `manifest.md` registra el seguimiento y no sustituye al campo de aprobación de `approved-plan.md`.

@@ -49,7 +49,7 @@ En caso de duda, pregunta: "¿Esto es un ajuste puntual o involucra estructura n
 
 - **Comunicación por archivos**: Cada paso se comunica exclusivamente a través de archivos en `RUN_DIR`. No se pasa texto copiado en el prompt. El workflow valida que el frontmatter de salida contenga `entradas_leidas` completas y `estado: ok` antes de avanzar.
 - **Validación de salida**: después de cada skill, comprueba que existe en `RUN_DIR` el archivo esperado y que su frontmatter es válido. Si no existe (timeout, error de herramienta o aborto) o una skill informa un fallo de escritura/persistencia, informa al usuario y detén el workflow: no reintentes ni consumas iteraciones. Distingue estos fallos de `estado: fallo` por una comprobación de código, que sí sigue las rutas de corrección descritas abajo.
-- **Aprobación del usuario**: "aprobado", "dale", "sí, procede", "ok" cuentan como confirmación. Tras la aprobación en el Paso 5 / C2, el workflow genera `RUN_DIR/approved-plan.md` con el texto íntegro del plan y el campo `aprobacion: "<texto literal del usuario>"`.
+- **Aprobación del usuario**: "aprobado", "dale", "sí, procede", "ok" cuentan como confirmación. Tras la aprobación en el Paso 5 / C2, forma `RUN_DIR/approved-plan.md` con el bloque de aprobación vigente (texto literal del usuario y fecha), seguido del cuerpo de `RUN_DIR/plan-propuesto.md` sin cambios; manifest.md registra el seguimiento y no sustituye al campo de aprobación.
 - Si la aprobación incluye condiciones, aplícalas, presenta el plan actualizado y espera una confirmación final. Los ajustes al Plan durante su aprobación requieren aprobación explícita en cada vuelta, no tienen tope automático y no consumen iteraciones del ciclo de corrección.
 - **Reinvocación en cascada del diseño**: ante un cambio técnico solicitado al Plan, reinvoca la primera skill cuyo resultado cambia y todas las posteriores que dependan de ella: Paso 1 → 2 → 3 (si aplica) → 4. Un ajuste limitado a una salida posterior no invalida las anteriores.
 - **Ciclos de corrección**: Máximo 3 iteraciones combinadas en el ciclo Construcción ↔ Persistencia ↔ Grafo ↔ Documentación ↔ Pruebas ↔ Revisión. Cada reintento consume 1 iteración.
@@ -84,3 +84,11 @@ En caso de duda, pregunta: "¿Esto es un ajuste puntual o involucra estructura n
 Antes de aprobar cualquier plan, sigue `.agents/workflows/references/decisiones-stack.md`; consulta clases, remedios y códigos que resuelve este workflow en `.agents/config/codigos.yaml`.
 
 Solo con `herramientas.codebase_memory: true`, resuelve `<proyecto>` con `python3 -I -B .agents/scripts/codebase-memory.py --resolver` (exit 0) antes de las consultas. Un resultado vacío requiere comprobar cobertura con `check_index_coverage` y, si hay duda, buscar en fuente.
+
+Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
+
+Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
+Si la herramienta puede abrir archivos en el editor, abre ese archivo; si no, facilita su ruta como enlace.
+En el chat deja un resumen de 5–10 líneas: qué cambia, cuántos archivos y riesgos, seguido del enlace y la pregunta de aprobación.
+Si el usuario pide ajustes, reescribe ese mismo archivo y explica qué cambió antes de volver a pedir aprobación.
+Al aprobar, forma `approved-plan.md` con el campo o bloque de aprobación que ya exige el consumidor: `aprobacion` con el texto literal del usuario y `fecha` en formato ISO-8601, seguido del contenido de `plan-propuesto.md` copiado sin cambios. Para operaciones destructivas, la aprobación debe nombrar explícitamente la operación, como exige el contrato vigente. «Literal» se refiere al cuerpo del plan, no al bloque de aprobación. `manifest.md` registra el seguimiento y no sustituye al campo de aprobación de `approved-plan.md`.

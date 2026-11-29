@@ -249,7 +249,7 @@ Elige construir o promover según lo que deba hacer, o elimina esa entrada.
 Abre una **sesión nueva** de tu IA en la raíz del proyecto: el agente lee `AGENTS.md` al empezar.
 Abre otra sesión después de preparar, fusionar o cambiar de rama. Si trabajas por ramas, crea antes
 una rama `feature/*`; pega el prompt de la tarea o escribe tu petición con la ruta del workflow.
-Las tareas de cambios presentan un plan y esperan tu aprobación antes de escribir.
+Antes de aprobar, revisas el plan completo en `plan-propuesto.md`, abierto en el editor si la herramienta puede hacerlo o enlazado; el chat muestra un resumen de 5–10 líneas, los ajustes reescriben ese archivo y su cuerpo aprobado se copia sin cambios a `approved-plan.md`, después del bloque vigente con tu aprobación literal y fecha; para operaciones destructivas, tu aprobación nombra la operación. manifest.md no sustituye ese bloque.
 
 Pide a la IA una tarea concreta y cita su workflow si ya sabes cuál necesitas. Por ejemplo:
 «Sigue `.agents/workflows/implement-feature.md` para añadir la pantalla de pedidos».
@@ -666,7 +666,7 @@ Si empezaste sin infraestructura, cambia `devops.infraestructura` a `jenkins-kub
 las claves que pida el generador y regenera. Después pide implement-microservice-feature para los
 artefactos, o acepta esa parte del plan cuando una tarea de escritura te la ofrezca.
 
-El preflight avisa del estado DevOps. Con tu «sí», el plan enumera los artefactos de **todos los
+El preflight avisa del estado DevOps. Antes de ofrecer ese sí se comprueban los entornos; si algún servicio impide la generación, queda para revisión con su motivo y no se deja un pipeline con entradas sin manifiestos. Con tu «sí», el plan enumera los artefactos de **todos los
 servicios y el gateway**, con sus entornos; no solo los de la feature actual. Change-version muestra
 estos avisos como pendientes y no instala DevOps por ese motivo.
 
@@ -1007,6 +1007,8 @@ sigue [Activar autenticación o gestión de usuarios](#activar-autenticación-o-
 
 #### Documentación con Open Notebook
 
+Para pruebas usa `DOTAGENTS_PREFIJO_PRUEBA='[prueba 56] '`; `--prefijo` tiene prioridad y separa los notebooks de preparar y preguntar de los habituales (identificador: 1–20 letras minúsculas, dígitos o guiones).
+
 Prepara Open Notebook con modelos predeterminados de chat, transformación y embeddings. Declara
 `documentacion.url_api` y el nombre de variable de contraseña en `documentacion.variable_password`;
 los `documentacion.modelo_*` en null usan predeterminados. La IA no cambia modelos ni protección.
@@ -1019,8 +1021,8 @@ Comprueba correspondencia y descarta otra serie o notas de otro parche aunque la
 lista fuentes aceptadas, descartadas y pendientes.
 
 Antes de asociar o archivar, la IA te muestra la vista previa (qué cambia en el registro y, al archivar,
-qué servicios aún usan el notebook); solo con tu aprobación lo confirma. Al terminar, haces tú el commit
-de los archivos del registro antes del preflight de cierre.
+qué servicios aún usan el notebook); solo con tu aprobación lo confirma. El preflight de cierre comprueba
+los cambios del plan antes de tu commit; después de hacerlo, repites el cierre con el mismo plan.
 
 Los servicios de igual versión comparten notebook. El script mantiene `.agents/documentacion.json`
 y `.agents/documentacion.md`: no los edites. Solo se archiva si nadie usa el notebook; no se borra,

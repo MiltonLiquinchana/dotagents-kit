@@ -30,8 +30,7 @@ python3 -I -B .agents/scripts/documentacion.py comprobar-existencia || exit 1
 2. `context-analyzer` produce context.md del servicio pegado y servicios existentes,
    comparando `build.gradle`, settings y wrapper sin ejecutar Gradle; usa
    `python3 -I -B .agents/scripts/servicios.py listar` y `siguiente-puerto`.
-   Lee configuración solo por claves necesarias y nombres de variables, ocultando
-   respaldos antes de mostrar resultados. Nunca leas secretos, `.env*` ni archivos de `devops/*/account/`.
+   Lee configuración solo con `servicios.py config`, indicando las claves necesarias. Nunca leas `application-feature.yaml` ni enmascares archivos con `sed`; consulta únicamente la salida segura del lector. No leas secretos, `.env*`, kubeconfig ni `account/`.
    Una expresión dinámica de group/versiones que no se pueda resolver requiere
    confirmación; no la evalúes como código.
 
@@ -56,6 +55,9 @@ python3 -I -B .agents/scripts/documentacion.py comprobar-existencia || exit 1
      el motivo "Lombok declarado pero no importado en ningún archivo Java del gateway". El
      usuario decide si retirarlo;
    - puerto libre, base y context-path independientes, perfiles y spring.application.name; aplica la regla de `references/decisiones-stack.md` (el servicio tocado entra siempre con los perfiles que falten). Obtén `python3 -I -B .agents/scripts/servicios.py nombres <servicio>` y la salida JSON literal de `python3 -I -B .agents/scripts/servicios.py perfiles <servicio>`, e incluye en el plan, por cada entrada de `faltan`, su `archivo_esperado` en `## Archivos a crear o modificar`. Los perfiles esperados son los de `servicios.py` (todas las entradas de `devops.entornos`, no solo las desplegables); «Entornos del plan aprobado» sigue enumerando los datos de destino solo para `desplegar: true`. La base proviene de rootProject.name sin `-service` final, también para el gateway. NOMBRE_SERVICIO avisa de convención; con DevOps, NOMBRE_JAR entra en el plan para igualar el artefacto al nombre antes de generar.
+<!-- si devops.infraestructura=jenkins-kubernetes -->
+     Para un gateway existente, incluye en los perfiles de entornos con `desplegar: true` el documento k8s de `assets/gateway/application-k8s.fragment.yaml`; si ya existe, integra sus propiedades con el cambio mínimo, sin duplicarlo. Enumera esos destinos en el plan. En los perfiles no desplegables no se añade ese documento.
+<!-- fin -->
      Si un servicio no gateway no tiene context-path, propone `/<base>` para aprobación. spring.application.name conserva N-S, independiente del nombre del Service Kubernetes.
      si se convierte application.properties a YAML, incluir archivo origen/destino y cada
      propiedad conservada, eliminada o pendiente de decisión del usuario, que se resuelve antes de aprobar. Los perfiles que incorpora (local y por entorno) usan los nombres de la plantilla: `DB_HOST_<P>`, `DB_PORT_<P>`, `DB_NAME_<P>`, `USER_NAME_DB_<P>` y `PASSWORD_DB_<P>` (con `<P>` en mayúsculas según el perfil), en formato `${VARIABLE}` sin respaldo. Si el servicio ya usa otros nombres, el plan del servicio muestra antes/después y pide decisión;
@@ -93,17 +95,16 @@ python3 -I -B .agents/scripts/documentacion.py comprobar-existencia || exit 1
      Propón crearlo en `## Servicio nuevo` con esa carpeta declarada, nombre, base, context-path vacío, puerto libre, motivo y lista exacta de archivos, incluido `<gateway>/src/test/java/<paquete>/__CLASE_PRINCIPAL__Tests.java` con el nombre de clase ya resuelto, obtenido de `assets/gateway/AplicacionTests.template.java`. Repite esos destinos en `## Archivos a crear o modificar`.
    - Si la carpeta del gateway existe, ejecuta `python3 -I -B .agents/scripts/servicios.py validar-gateway` sobre todas sus rutas, también al incorporar el propio gateway. Propón añadir la ruta del servicio incorporado y sustituir en `GatewayConfig.java` las rutas desfasadas, sin duplicarlas. Lista como sobrantes las de servicios inexistentes para decisión del usuario.
    En cualquier propuesta de creación comprueba CORS global e issuer aplicable antes de aprobarla; si faltan, añade las correcciones a `## Antes de crear el gateway` y termina bloqueado con el mismo remedio, sin escribir archivos del proyecto.
-   Para `__BOM_CLOUD__`, reutiliza el tren de un servicio con Spring Cloud y comprueba su compatibilidad. Si no existe ninguno, propón el tren con cita verificada de `python3 -I -B .agents/scripts/documentacion.py preguntar spring-cloud "¿Qué tren GA admite Spring Boot <major.minor> y qué compatible-boot-versions declara su spring-cloud-commons?"`, o con una fuente aportada por el usuario. El tren debe admitir el major.minor de `backend.spring_boot` según `spring.cloud.compatibility-verifier.compatible-boot-versions` de su commons; no desactives ese verificador. Solo GA: si únicamente hay -M* o -RC*, avisa y pide decisión expresa. Sin cita verificada, decláralo pendiente y no des el valor por bueno ni apruebes su uso por una supuesta alineación típica.
+   Para `__BOM_CLOUD__`, comprueba primero el valor ya presente en el propio servicio; si no existe, reutiliza el tren de un servicio con Spring Cloud y comprueba su compatibilidad. Si no existe ninguno, propón el tren con cita verificada de `python3 -I -B .agents/scripts/documentacion.py preguntar spring-cloud "¿Qué tren GA admite Spring Boot <major.minor> y qué compatible-boot-versions declara su spring-cloud-commons?"`, o con una fuente aportada por el usuario. El tren debe admitir el major.minor de `backend.spring_boot` según `spring.cloud.compatibility-verifier.compatible-boot-versions` de su commons; no desactives ese verificador. Solo GA: si únicamente hay -M* o -RC*, avisa y pide decisión expresa. Para cada versión que ya conste en el código del propio servicio y el plan no cambie, registra «detectada, sin cambio»; no exige cita. Si la versión cambia o se introduce, exige una cita verificada o una fuente de `documentacion.json` para esa tecnología y versión con `valida: true` y `origen: usuario-url` o `usuario-archivo`; esta fuente basta aunque preguntar no produzca una cita. No marques como verificada una compatibilidad que la fuente no acredite.
 <!-- si devops.infraestructura=jenkins-kubernetes -->
    Para `__VERSION_GRPC__`, sin gateway previo usa el `io.grpc:grpc-api` que resuelve el cliente de Kubernetes del tren elegido. Cita la resolución o marca el valor expresamente provisional en el plan para su aprobación y comprobación posterior; nunca uses una versión «típica». La plantilla conserva una versión explícita de grpc-netty aunque una BOM pudiera gestionarla.
 <!-- si devops.infraestructura=ninguna -->
    Esta variante no añade grpc-netty ni necesita resolver `__VERSION_GRPC__`.
 <!-- fin -->
-   El plan registra valor, fuente, compatibilidad y comprobaciones pendientes de cada versión; una versión pendiente no se presenta como verificada.
+   El plan registra cada versión como detectada, sin cambio, o con su fuente y comprobaciones pendientes si cambia; una versión pendiente no se presenta como verificada.
    El plan enumera una petición GET de comprobación por cada ruta a través de la dirección pública del gateway, con el endpoint que devuelve enlaces y la autenticación necesaria si aplica. La ejecuta el usuario o la IA con permiso. Esperado: código 200 y cada enlace devuelto comienza por la dirección pública del gateway (esquema, host y puerto públicos), nunca por una IP de pod. Si no existe endpoint que devuelva enlaces, declara esa comprobación pendiente en vez de inventar una respuesta. Comprueba además que el health desplegado no liste servicios internos.
-5. Pide aprobación del plan completo. approved-plan.md conserva la aprobación literal,
-   sección `## Archivos a crear o modificar` completa y eliminaciones expresas. No
-   reescribas lo no aprobado. `## Archivos a crear o modificar` solo admite crear, modificar o borrar; cada ruta con su acción. Lo que no cambia va en una sección aparte cuyo título no contenga `archivo`, `objeto` ni `afectados` (`## Artefactos DevOps sin cambios`, con su motivo). Prohibidas las entradas condicionales o pendientes (`a concretar`, `solo si requiere ajuste`, `si procede`): si la IA no puede decidir, pregunta antes de pedir aprobación. Un group distinto en un servicio existente se avisa y propone sin migración automática; muestra además la clave Sonar calculada por servicios.py nombres para compararla con SonarQube.
+5. Pide aprobación del plan completo. approved-plan.md lleva el bloque vigente de aprobación literal del usuario y fecha, seguido del cuerpo del plan propuesto copiado sin cambios; manifest.md no sustituye ese bloque. Conserva la sección `## Archivos a crear o modificar` completa y eliminaciones expresas. No
+   reescribas lo no aprobado. `## Archivos a crear o modificar` admite crear, modificar, borrar, renombrar con origen → destino y retirar del índice con `git rm --cached`; cada ruta lleva su acción. Lo que no cambia va en una sección aparte cuyo título no contenga `archivo`, `objeto` ni `afectados` (`## Artefactos DevOps sin cambios`, con su motivo). Prohibidas las entradas condicionales o pendientes (`a concretar`, `solo si requiere ajuste`, `si procede`): si la IA no puede decidir, pregunta antes de pedir aprobación. Un group distinto en un servicio existente se avisa y propone sin migración automática; muestra además la clave Sonar calculada por servicios.py nombres para compararla con SonarQube.
 <!-- si devops.infraestructura=jenkins-kubernetes -->
    Incluye los artefactos DevOps y `modo: generar` para el servicio y gateway que se
    creen/adapten; si la incorporación causa un choque de clave en `getServices()`, el plan
@@ -130,8 +131,7 @@ python3 -I -B .agents/scripts/documentacion.py comprobar-existencia || exit 1
 <!-- si devops.infraestructura=jenkins-kubernetes -->
 7. Tras escritura correcta, `devops-engineer` en modo generar, antes de comparación y
    pruebas, incluso si el diff anterior no tocaba DevOps: lo activa el plan aprobado.
-   Usa los assets comunes sin cambios; la excepción de gestión solo puede usarse con
-   la identificación exacta y los campos aprobados en add-user-management. Un fallo
+   Usa los assets comunes; la excepción de gestión se usa únicamente para cada servicio identificado con sus campos por entorno en este plan y con las propuestas DevOps de profile-installer. Un fallo
    vuelve a DevOps con feedback.md, consume intento de ese ciclo (máximo dos), salvo
    causa de código, que vuelve a su productora. No ejecutes kubectl ni apliques archivos.
 <!-- fin -->
@@ -153,11 +153,9 @@ python3 -I -B .agents/scripts/documentacion.py comprobar-existencia || exit 1
    fallo vuelve con feedback, máximo dos intentos por ciclo; agotamiento o dato ausente
    implica bloqueado. No declares éxito con comandos pendientes ni pruebas fallidas.
 10. Antes de declarar la entrega lista, ejecuta el **preflight completo**:
-    `bash .agents/scripts/preflight.sh --workflow incorporate-service --fase cierre`, con permiso antes de su Gradle si aún no existe.
+    `bash .agents/scripts/preflight.sh --workflow incorporate-service --fase cierre --plan RUN_DIR/approved-plan.md`, con permiso antes de su Gradle si aún no existe.
     No omitas ni simules controles. Si falta preparación, pide autorización para
-    `bash .agents/scripts/preparar-proyecto.sh` y vuelve a ejecutar. Si el árbol sucio
-    de la incorporación lo bloquea, entrega el diagnóstico y espera a que el usuario
-    resuelva el estado git; no hagas commits, no escondas cambios ni relajes el control.
+    `bash .agents/scripts/preparar-proyecto.sh` y vuelve a ejecutar. Los cambios verificados del plan pendiente de tu commit se informan como ARBOL_PLAN; cualquier cambio ajeno o bloqueo de infraestructura deja la entrega pendiente.
     Un bloqueo de infraestructura o configuración deja la entrega pendiente, incluso
     si compilación y revisión han pasado. Registra el preflight que pase antes de
     declarar lista la entrega. La salida enumera lo adaptado, pendientes y variables
@@ -178,4 +176,24 @@ En la entrada especial, antes del plan, ejecuta `python3 -I -B .agents/scripts/r
 
 <!-- si devops.infraestructura=jenkins-kubernetes -->
 Antes de aprobar DevOps, compara archivos y recursos con servicios.py nombres. Si difieren, enumera cada ruta vieja/nueva (git mv) y campo a editar, con su diff aprobado. En Avisos explica que los recursos viejos siguen en el clúster hasta que el usuario los borre. Lista los nombres nuevos de secrets de base y Clerk desde referencias públicas, nunca sus valores ni el contenido de account/. Tú rellenas, compruebas con `python3 -B -E .agents/scripts/servicios.py comprobar-secreto <ruta>` y aplicas los Secret con `kubectl apply -f <ruta>` antes del primer despliegue; la IA no los abre ni ejecuta kubectl.
+<!-- fin -->
+
+Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
+
+Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
+Si la herramienta puede abrir archivos en el editor, abre ese archivo; si no, facilita su ruta como enlace.
+En el chat deja un resumen de 5–10 líneas: qué cambia, cuántos archivos y riesgos, seguido del enlace y la pregunta de aprobación.
+Si el usuario pide ajustes, reescribe ese mismo archivo y explica qué cambió antes de volver a pedir aprobación.
+Al aprobar, forma `approved-plan.md` con el campo o bloque de aprobación que ya exige el consumidor: `aprobacion` con el texto literal del usuario y `fecha` en formato ISO-8601, seguido del contenido de `plan-propuesto.md` copiado sin cambios. Para operaciones destructivas, la aprobación debe nombrar explícitamente la operación, como exige el contrato vigente. «Literal» se refiere al cuerpo del plan, no al bloque de aprobación. `manifest.md` registra el seguimiento y no sustituye al campo de aprobación de `approved-plan.md`.
+
+`approved-plan.md` no se edita después de aprobarlo salvo con una enmienda aprobada; si el comparador falla por formato, detente y repórtalo.
+
+Tras tu commit, repite `bash .agents/scripts/preflight.sh --workflow incorporate-service --fase cierre --plan RUN_DIR/approved-plan.md`.
+
+<!-- si devops.infraestructura=jenkins-kubernetes -->
+Antes de ofrecer «sí» a DevOps, ejecuta `servicios.py validar-entornos`. Si algún servicio no puede generarse, no ofrezcas «sí» completo: ofrece «para revisión», indicando motivo y servicio que bloquea. Nunca recomiendes una división que deje entradas del Jenkinsfile sin manifiestos.
+<!-- fin -->
+<!-- si integraciones.gestion_usuarios=organizaciones|aplicacion -->
+Solo con `devops.infraestructura: jenkins-kubernetes`, antes de cerrar la lista DevOps, usa `servicios.py config <servicio> --claves <claves necesarias>` para comprobar si el incorporado o cualquiera de los servicios incluidos referencia nombres de `integraciones.variables_autenticacion`. Por cada servicio que los referencia, el plan registra `tipo_servicio: gestion_usuarios`, servicio exacto, carpeta, sufijo, `plantilla_secret` y `fragmento_env` por entorno desplegable.
+En ese caso, invoca `profile-installer` en modo `propuesta-devops` para el servicio existente: prepara solo en `OUT_DIR/propuesta` `secret-clerk.template.yaml` con las cinco claves de base y las claves Clerk vacías, y `env-clerk.template.yaml`; no propone ni toca código, dependencias o controladores. Pasa ambas rutas a `devops-engineer` con los campos aprobados. Se usa el Secret de base, nunca otro Secret de Clerk. No leas ni rellenes un Secret existente.
 <!-- fin -->

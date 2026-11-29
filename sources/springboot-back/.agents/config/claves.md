@@ -533,7 +533,7 @@ El código sale de `CustomNotFoundException`, la excepción de «no encontrado»
 
 **En resumen:** Selecciona qué rama o familia de ramas ejecuta las acciones de este entorno.
 
-**Dónde se ve en tu proyecto:** Por ejemplo, `rama: development` aparece en `getEnvironments()` de el archivo indicado por `devops.jenkinsfile` y se compara con la rama que ejecuta Jenkins.
+**Dónde se ve en tu proyecto:** Por ejemplo, `rama: development` aparece en `getEnvironments()` del archivo indicado por `devops.jenkinsfile` y se compara con la rama que ejecuta Jenkins.
 
 **Para qué se usa:**
 - Se admite una rama exacta o un prefijo terminado en `/*`. Dos entradas no pueden seleccionar la misma rama.
@@ -581,7 +581,7 @@ El código sale de `CustomNotFoundException`, la excepción de «no encontrado»
 
 **En resumen:** Identifica en Jenkins la credencial que da acceso al clúster de este entorno.
 
-**Dónde se ve en tu proyecto:** Por ejemplo, `jenkins-kubeconfig-file` es el ID que aparece en `getEnvironments()` y `withCredentials` de el archivo indicado por `devops.jenkinsfile`; no es el archivo ni su contenido.
+**Dónde se ve en tu proyecto:** Por ejemplo, `jenkins-kubeconfig-file` es el ID que aparece en `getEnvironments()` y `withCredentials` del archivo indicado por `devops.jenkinsfile`; no es el archivo ni su contenido.
 
 **Para qué se usa:**
 - El despliegue usa ese ID para obtener su conexión autorizada. Un entorno que solo construye conserva el ID en su mapa, aunque no lo use.
@@ -604,7 +604,7 @@ El código sale de `CustomNotFoundException`, la excepción de «no encontrado»
 
 **En resumen:** Decide si el entorno construye una imagen nueva o utiliza una ya probada.
 
-**Dónde se ve en tu proyecto:** En `getEnvironments()` de el archivo indicado por `devops.jenkinsfile`, por ejemplo `imagen: construir` en el entorno que publica la imagen de pedidos.
+**Dónde se ve en tu proyecto:** En `getEnvironments()` del archivo indicado por `devops.jenkinsfile`, por ejemplo `imagen: construir` en el entorno que publica la imagen de pedidos.
 
 **Para qué se usa:**
 - Solo un entorno construye. Publica una etiqueta con versión y commit, por ejemplo `1.2.0-a1b2c3d`. Puede construir sin desplegar, sin manifiestos, cuentas, puertos ni recursos.
@@ -627,7 +627,7 @@ El código sale de `CustomNotFoundException`, la excepción de «no encontrado»
 
 **En resumen:** Decide si Jenkins aplica los manifiestos de este entorno en Kubernetes.
 
-**Dónde se ve en tu proyecto:** En el mapa de el archivo indicado por `devops.jenkinsfile`, por ejemplo `desplegar: true` habilita la etapa que despliega pedidos.
+**Dónde se ve en tu proyecto:** En el mapa del archivo indicado por `devops.jenkinsfile`, por ejemplo `desplegar: true` habilita la etapa que despliega pedidos.
 
 **Para qué se usa:**
 - Con despliegue se preparan manifiestos y se exigen réplicas, recursos y puertos del entorno.

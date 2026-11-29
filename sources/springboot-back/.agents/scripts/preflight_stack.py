@@ -49,6 +49,8 @@ def contexto(p, ctx, params):
 
 
 def _touched_services(p, ctx):
+    if getattr(p, 'servicios_plan', None) is not None:
+        return sorted(set(p.servicios_plan) & set(ctx.get('servicios', [])))
     import subprocess
     def git(*args):
         r = subprocess.run(['git', *args], cwd=p.root, capture_output=True, text=True, errors='replace')
@@ -139,7 +141,20 @@ def estaticos(p, ctx, params):
             p.add('DEVOPS_VALORES', str(jf.relative_to(p.root)) + ': pipeline sin CONSTRUIR_TODO; pendiente de actualización')
     except (OSError, UnicodeError, ValueError):
         p.add('DEVOPS_VALORES', 'No se pudo comprobar la actualización del pipeline: ruta insegura o archivo ilegible.')
-    p.check('ENTORNOS', p.python('servicios.py', 'validar-entornos'))
+    if 'servicios_plan' in params:
+        selected = sorted(set(params['servicios_plan']) & set(ctx['servicios']))
+        rc, text = p.output(p.python('servicios.py', 'validar-entornos', '--servicios', ','.join(selected)))
+        for line in text.splitlines():
+            if line.startswith('aviso:'):
+                p.add('ENTORNOS_AJENO', line)
+            elif line.startswith('BLOCKED:'):
+                p.add('ENTORNOS', line)
+            elif line:
+                print(line)
+        if rc and not any(line.startswith('BLOCKED:') for line in text.splitlines()):
+            p.add('ENTORNOS', text or 'La validación falló sin diagnóstico.')
+    else:
+        p.check('ENTORNOS', p.python('servicios.py', 'validar-entornos'))
     p.check('JENKINS', p.python('servicios.py', 'validar-jenkins'))
 # fin
     if ctx.get('gateway') and (p.root / ctx['gateway']).is_dir():

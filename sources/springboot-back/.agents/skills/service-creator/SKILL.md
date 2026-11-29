@@ -106,7 +106,7 @@ Si la invocación declara modo autenticacion, aplica `references/autenticacion.m
    - `__PUERTO_RUTA__`: puerto del perfil local (`<backend.perfil_local>`) de ese servicio, o el base si no tiene override; se usa en http://localhost:.
 <!-- fin -->
 <!-- si devops.infraestructura=jenkins-kubernetes -->
-   La URI lb:// usa el sufijo de GatewayProperties del perfil activo; las rutas y X-Gateway lo comparten.
+   La URI lb:// usa `"lb://<base>-" + properties.sufijo() + SUFIJO_SERVICIO`, con la constante de la plantilla; las rutas y X-Gateway lo comparten.
 <!-- si devops.infraestructura=ninguna -->
    La plantilla usa la URI http://localhost: con el puerto de destino.
 <!-- fin -->
@@ -140,15 +140,13 @@ Si la invocación declara modo autenticacion, aplica `references/autenticacion.m
 10. **Contrato de error**:
    - Las excepciones admiten código propio opcional: NO_ENCONTRADO o CONFLICTO por defecto;
      validación usa DATOS_INVALIDOS y el genérico ERROR_INTERNO. Nunca devuelvas null si hay campo de código.
-   - Si `api_error.campo_codigo` es null, sustituye `__CODIGO_COMPONENTE__`,
-     `__CODIGO_ARGUMENTO__` y `__NORMALIZAR_CODIGO__` por texto vacío en ExceptionResponse.
-   - Si declara un nombre, el componente es `, String <campo_codigo>`, el argumento
-     `, codigo` y la normalización `if (<campo_codigo> == null || <campo_codigo>.isBlank()) <campo_codigo> = "ERROR_INTERNO";`.
-   - Son sustituciones completas de sitios Java; no crees una opción nueva de generación.
-     El mensaje se nombra según `api_error.campo_mensaje`.
+   - Con campo_codigo null, `__CODIGO_COMPONENTE__` y `__CONSTRUCTOR_COMPACTO__` se sustituyen por vacío; `__CONSTRUCTOR_MENSAJE__` por `public ExceptionResponse(String mensaje) { this(OffsetDateTime.now(ZoneOffset.UTC), mensaje); }`.
+   - Con nombre, el componente es `, String <campo_codigo>`; el constructor compacto completo es `public ExceptionResponse { if (<campo_codigo> == null || <campo_codigo>.isBlank()) <campo_codigo> = "ERROR_INTERNO"; }`; el constructor de mensaje es `public ExceptionResponse(String mensaje, String codigo) { this(OffsetDateTime.now(ZoneOffset.UTC), mensaje, codigo); }`.
+   - En todas las llamadas, `__CODIGO[<texto>]__` se sustituye por `, <texto>` si hay nombre y por vacío con null; no es una marca de filtrado. Las excepciones de negocio conservan getCodigo(). `__CODIGO_ARGUMENTO__`, si se usa al expandir la delegación, vale `, codigo` con nombre y vacío con null.
+   - Son sustituciones completas de sitios Java; no crees una opción nueva de generación. El mensaje se nombra según `api_error.campo_mensaje`.
 11. **Comprobación final**: con `rg`, solo sobre los archivos sembrados desde `assets/`:
    - Comprueba que no queda ningún marcador sin sustituir (`<clave.ruta>` con el patrón
-     `<[a-z_]+\.[a-z_.]+>` ni `__MAYÚSCULAS__` con `__[A-Z_]+__`).
+     `<[a-z_]+\.[a-z_.]+>` ni `__MAYÚSCULAS__` con `__[A-Z_]+__` ni `__CODIGO\[.*?\]__`).
    - Comprueba que no hay valores de respaldo en credenciales ni ningún `${VARIABLE:valor}`.
    - Excluye `gradlew` y `gradle/`, copiados del servicio existente: las expansiones del
      wrapper como `${APP_HOME:-./}` no son respaldos de credenciales.
@@ -206,3 +204,5 @@ fecha: <ISO-8601>
 - (con jenkins-kubernetes: las cuentas de Jenkins se preparan con los artefactos DevOps; el usuario aplica los archivos sembrados, obtiene el token y configura su credencial)
 <!-- fin -->
 ```
+
+Un valor ya presente en el código del servicio que el plan mantenga puede figurar como detectada, sin cambio; no exige una cita nueva. Para versiones nuevas o cambiadas se conserva la evidencia y comprobaciones que exige el plan.

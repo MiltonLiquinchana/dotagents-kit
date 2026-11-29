@@ -20,7 +20,7 @@
       "id": "B3",
       "tecnologia": "spring-boot",
       "tipo": "notas",
-      "url": "https://github.com/spring-projects/spring-boot/releases/tag/v{version}",
+      "url": "https://api.github.com/repos/spring-projects/spring-boot/releases/tags/v{version}",
       "secciones": "Notas del parche exacto; el verificador acepta el tag con prefijo v/V y valida la tecnología y la versión principal del parche exacto. Si una fuente quedó inválida por ese prefijo antes de esta corrección, usa cargar NOTEBOOK URL --entrada B3 --revalidar --confirmar tras la aprobación. Si el verificador sigue sin atribuir la tecnología y la versión principal del parche exacto por otro motivo, queda excluida: revisa la fuente y, si corresponde, cárgala como fuente aportada con --usuario-url --confirmar-correspondencia, tras aprobar su hash. El tag por sí solo no sustituye la validación",
       "estado": "por verificar"
     },
@@ -68,17 +68,18 @@
       "id": "B9",
       "tecnologia": "lombok",
       "tipo": "notas",
-      "url": "https://github.com/projectlombok/lombok/releases/tag/v{version}",
+      "url": "https://raw.githubusercontent.com/projectlombok/lombok/v{version}/doc/changelog.markdown",
       "secciones": "Compatibilidad y cambios de Lombok; el verificador acepta el tag con prefijo v/V y valida la tecnología y la versión principal del parche exacto. Si una fuente quedó inválida por ese prefijo antes de esta corrección, usa cargar NOTEBOOK URL --entrada B9 --revalidar --confirmar tras la aprobación. Si el verificador sigue sin atribuir la tecnología y la versión principal del parche exacto por otro motivo, queda excluida: revisa la fuente y, si corresponde, cárgala como fuente aportada con --usuario-url --confirmar-correspondencia, tras aprobar su hash. El tag por sí solo no sustituye la validación",
       "estado": "por verificar"
     },
     {
       "id": "B10",
       "tecnologia": "spring-cloud",
-      "tipo": "notas",
-      "url": "https://raw.githubusercontent.com/spring-cloud/spring-cloud-release/v{version}/docs/modules/ROOT/pages/index.adoc",
-      "secciones": "Notas de la BOM, solo cuando se usa Cloud; si el verificador no atribuye la versión del tren (no la versión de Spring Boot referenciada), queda excluida: revisa la fuente y, si corresponde, cárgala como fuente aportada con --usuario-url --confirmar-correspondencia, tras aprobar su hash. El tag por sí solo no sustituye la validación",
-      "estado": "por verificar"
+      "tipo": "requisitos",
+      "url": "https://docs.spring.io/spring-cloud-release/reference/index.html",
+      "secciones": "Página actual del tren; válida solo mientras declare la versión pedida",
+      "estado": "por verificar",
+      "sin_version": true
     },
     {
       "id": "B11",
@@ -110,6 +111,14 @@
       "tipo": "requisitos",
       "url": "https://raw.githubusercontent.com/spring-projects/spring-boot/v{version}/documentation/spring-boot-docs/src/docs/antora/modules/ROOT/pages/system-requirements.adoc",
       "secciones": "Requisitos y compatibilidad con Java y herramientas de build de la versión exacta",
+      "estado": "por verificar"
+    },
+    {
+      "id": "B15",
+      "tecnologia": "spring-cloud",
+      "tipo": "requisitos",
+      "url": "https://raw.githubusercontent.com/spring-cloud/spring-cloud-release/v{version}/spring-cloud-dependencies/pom.xml",
+      "secciones": "Respaldo de B10; preguntar no cita etiquetas XML",
       "estado": "por verificar"
     }
   ],
@@ -219,6 +228,10 @@
       {
         "host": "raw.githubusercontent.com",
         "ruta": "/spring-projects/spring-boot/"
+      },
+      {
+        "host": "api.github.com",
+        "ruta": "/repos/spring-projects/spring-boot/"
       }
     ],
     "spring-cloud": [
@@ -229,6 +242,10 @@
       {
         "host": "raw.githubusercontent.com",
         "ruta": "/spring-cloud/spring-cloud-release/"
+      },
+      {
+        "host": "docs.spring.io",
+        "ruta": "/spring-cloud-release/"
       }
     ],
     "spring-cloud-gateway": [

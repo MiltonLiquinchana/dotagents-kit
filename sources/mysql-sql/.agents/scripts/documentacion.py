@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Consultas genéricas de documentación pública, por REST y con citas comprobadas."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import copy
 import html
 import http.client
@@ -93,6 +93,33 @@ def bloqueo_agents(root):
             fcntl.flock(fd, fcntl.LOCK_UN)
     finally:
         os.close(fd)
+
+
+def prefijo_prueba(args):
+    value = getattr(args, 'prefijo', None)
+    if value is None:
+        value = os.environ.get('DOTAGENTS_PREFIJO_PRUEBA', '')
+    if value and not re.fullmatch(r'\[prueba [0-9a-z-]{1,20}\] ', value):
+        block('PREFIJO', 'El prefijo de prueba debe tener la forma [prueba identificador] seguida de un espacio.')
+    return value
+
+
+@contextmanager
+def bloqueo_orden(root):
+    if fcntl is None:
+        yield
+        return
+    cache = root / '.cache'
+    cache.mkdir(exist_ok=True)
+    with (cache / 'documentacion-orden.lock').open('a') as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            block('EN_CURSO', 'Hay otra orden de documentación en curso en este proyecto; espera su resultado y repite esta orden.')
+        try:
+            yield
+        finally:
+            fcntl.flock(stream, fcntl.LOCK_UN)
 
 
 def leer_bytes_opcionales(path):
@@ -751,6 +778,7 @@ def es_oficial(catalog, tech, url):
 ALIAS_TECNOLOGIA = {
     'jdk': ['Java', 'Java SE', 'OpenJDK', 'Java Platform, Standard Edition', 'Oracle JDK'],
     'lombok': ['Project Lombok'],
+    'spring-cloud': ['Spring Cloud Release'],
     'spring-cloud-kubernetes': ['DiscoveryClient for Kubernetes'],
     'spring-cloud-gateway': [
         'Spring Cloud Gateway Server WebFlux',
@@ -777,11 +805,28 @@ def nombres_tecnologia(meta, catalog):
     return out
 
 
+def normalizar_nombre_detectado(name):
+    name = re.sub(r'(?<!\w)@\w+', '', name)
+    name = _quitar_sufijo_version(name).strip()
+    suffixes = ('Release Train', 'Train', 'Language', 'Discovery Client',
+                'Reference', 'Reference Documentation', 'Documentation')
+    # Hasta dos sufijos de la lista cerrada («… Train Reference Documentation»).
+    for _ in range(2):
+        for suffix in sorted(suffixes, key=len, reverse=True):
+            trimmed, count = re.subn(r'(?<!\w)' + re.escape(suffix) + r'\s*$', '', name, flags=re.I)
+            if count:
+                name = trimmed.strip()
+                break
+        else:
+            break
+    return name
+
+
 def tecnologia_compatible(name, meta, catalog):
     if not isinstance(name, str):
         return False
     normalize = lambda value: re.sub(r'[^a-z0-9]', '', value.casefold())
-    base = _quitar_sufijo_version(name).strip() or name
+    base = normalizar_nombre_detectado(name)
     allowed = {normalize(nombre) for nombre in nombres_tecnologia(meta, catalog)}
     return normalize(base) in allowed
 
@@ -836,7 +881,7 @@ def comprobar_correspondencia(text, meta, catalog, kind, confirmed=False):
                 block('FUENTE_VERSION_INCOMPATIBLE', 'La fuente acredita otra tecnología o versión incompatible; no se cargó.')
     found = set()
     for name in aliases:
-        for match in re.finditer(r'(?i)(?<!\w)' + re.escape(name) + r'\s+(?:version\s+|v)?(\d+(?:\.\d+){0,3})(?!\w|\.\d)', normalizar_cita(text)):
+        for match in re.finditer(r'(?i)(?<!\w)' + re.escape(name) + r'\s+(?:(?!version\b)[^\W\d_]+\s+){0,3}(?:version\s*[:=]?\s*|v)?(\d+(?:\.\d+){0,3})(?!\w|\.\d)', normalizar_cita(text)):
             found.add(match.group(1))
     if found:
         compatible = [v for v in found if principal_compatible({'tecnologia': meta['tecnologia'], 'version': v}, meta, catalog, kind)]
@@ -954,10 +999,10 @@ def fuente_compatible(tech, project, source):
         return False
 
 
-def validar_url_fuente(url_str):
+def validar_url_fuente(url_str, sin_version=False):
     if not isinstance(url_str, str) or not url_str:
         block('CATALOGO_PROYECTO', 'URL de fuente vacía o inválida.')
-    if '{version}' not in url_str and '{serie}' not in url_str:
+    if sin_version is not True and '{version}' not in url_str and '{serie}' not in url_str:
         block('CATALOGO_PROYECTO', 'URL de fuente inválida: debe contener el marcador {version} o {serie}; nunca una URL sin versión.')
     parsed = urllib.parse.urlsplit(url_str)
     if parsed.scheme != 'https' or not parsed.hostname:
@@ -1018,7 +1063,9 @@ def validar_catalogo_proyecto(data, base_catalog):
             block('CATALOGO_PROYECTO', f'catalogo-proyecto.json: fuente "{f_id}" referencia tecnología desconocida "{f_tec}".')
         if f.get('tipo') not in SOURCE_TYPES:
             block('CATALOGO_PROYECTO', f'catalogo-proyecto.json: tipo de fuente inválido en "{f_id}": {f.get("tipo")}.')
-        validar_url_fuente(f.get('url', ''))
+        if 'sin_version' in f and type(f['sin_version']) is not bool:
+            block('CATALOGO_PROYECTO', 'sin_version debe ser booleano.')
+        validar_url_fuente(f.get('url', ''), f.get('sin_version', False))
         if set(re.findall(r'\{([^}]+)\}', f['url'])) - {'version', 'serie', 'ruta', 'tema', 'tag', 'ruta-migracion', 'version-guiones'}:
             block('CATALOGO_PROYECTO', 'El patrón contiene un marcador desconocido.')
 
@@ -1907,8 +1954,6 @@ class Client:
         if tech not in self.catalog['tecnologias']:
             block('TECNOLOGIA', 'La tecnología no pertenece al catálogo de este stack.')
         version(expected, tech == 'jdk')
-        if prefix and prefix not in ('[prueba 08f] ', '[prueba 08g] '):
-            block('PREFIJO', 'Solo se permite el prefijo reservado de prueba.')
         title = prefix + self.catalog['tecnologias'][tech] + ' ' + expected
         meta = {'administrado_por': OWNER, 'tecnologia': tech, 'version': expected}
         candidates = [n for n in self.items('/api/notebooks') if n.get('name') == title]
@@ -2026,12 +2071,13 @@ class Client:
         pattern = re.sub(r'\\\{[^}]+\\\}', r'[^?#]+', pattern)
         if not re.fullmatch(pattern, url):
             block('URL', 'La URL no corresponde a la entrada aprobada del catálogo.')
-        expected = meta['version']
-        accepted = [expected] if entry['tipo'] in ('notas', 'requisitos') else [expected, version(expected, meta['tecnologia'] == 'jdk')]
-        path = urllib.parse.unquote(parsed.path)
-        boundary = r'(?!\d|[.\-]\d)' if entry['tipo'] in ('notas', 'requisitos') else r'(?!\d)'
-        if not any(re.search(r'(?<!\d)' + re.escape(v).replace(r'\.', r'[.\-]') + boundary, path) for v in accepted):
-            block('URL_VERSION', 'La URL no acredita la versión o serie prevista para este tipo de fuente.')
+        if entry.get('sin_version') is not True:
+            expected = meta['version']
+            accepted = [expected] if entry['tipo'] in ('notas', 'requisitos') else [expected, version(expected, meta['tecnologia'] == 'jdk')]
+            path = urllib.parse.unquote(parsed.path)
+            boundary = r'(?!\d|[.\-]\d)' if entry['tipo'] in ('notas', 'requisitos') else r'(?!\d)'
+            if not any(re.search(r'(?<!\d)' + re.escape(v).replace(r'\.', r'[.\-]') + boundary, path) for v in accepted):
+                block('URL_VERSION', 'La URL no acredita la versión o serie prevista para este tipo de fuente.')
         if probe:
             self.public.fetch(url, 'HEAD')
 
@@ -2046,7 +2092,7 @@ class Client:
         block('LIMITE', 'No se pudo comprobar toda la lista de fuentes del notebook.')
 
     def load(self, identifier, url, entry_id, confirmed, negative=False, *, archivo=None, usuario_url=False,
-             tipo=None, publica=False, correspondencia=False, sha_aprobado=None, procedencia=None, revalidar=False):
+             tipo=None, publica=False, correspondencia=False, sha_aprobado=None, procedencia=None, revalidar=False, prefix=''):
         if revalidar and (archivo is not None or usuario_url or not entry_id):
             block('REVALIDAR', '--revalidar solo admite URL de fuentes del catálogo.')
         if revalidar and not confirmed:
@@ -2097,7 +2143,7 @@ class Client:
             if entry is None:
                 block('CATALOGO', 'La entrada no pertenece a la tecnología del notebook.')
             if negative:
-                if not nb.get('name', '').startswith(('[prueba 08f] ', '[prueba 08g] ')):
+                if not prefix or not nb.get('name', '').startswith(prefix):
                     block('CONTROL', 'El control sin versión solo se permite en un notebook de prueba.')
                 parsed, official_url = url_publica(url), urllib.parse.urlsplit(entry['url'])
                 if parsed.netloc != official_url.netloc:
@@ -2153,8 +2199,6 @@ class Client:
             if user_source and (not valid or (usuario_url and correspondencia)):
                 self.comprobar_url_final(source, url)
                 escanear_contenido(self.text(source))
-                if usuario_url and normalizar_cita(text) != normalizar_cita(self.text(source)):
-                    block('FUENTE_TEXTO', 'El texto guardado difiere de la fuente revisada; revisa retirar-ausentes si falta el objeto. Si existe, aporta otra URL o archivo público revisado; no lo borres a mano.')
                 transformation_id, embed = self.preparar_validacion_carga(identifier, meta)
                 record = dict(evidence, administrado_por=OWNER, fuente=source_id,
                               tipo=entry['tipo'], version=meta['version'], valida=False)
@@ -2346,8 +2390,10 @@ class Client:
         if detected is None and record.get('confirmada_usuario') and not negative and (not isinstance(principal, dict) or not principal.get('tecnologia') or tecnologia_compatible(principal['tecnologia'], meta, self.catalog)):
             principal = {'tecnologia': meta['tecnologia'], 'version': meta['version']}
             valid, reason = True, 'correspondencia_confirmada_usuario; versión no atribuida al texto'
+        if entry.get('sin_version') is True and detected != meta['version']:
+            valid, reason = False, 'la página actual no declara la versión pedida'
         if not valid and record.get('entrada') == 'B10':
-            reason += '; revisa la fuente y, si corresponde al tren solicitado, usa --usuario-url --confirmar-correspondencia con su hash aprobado'
+            reason += '; B10 es la página actual del tren y solo vale si declara exactamente la versión pedida; revisa B15, el POM del tag, como respaldo de requisitos. preguntar no cita etiquetas XML.'
         record.update(valida=valid, principal=principal, referenciadas=references,
                       detectadas=[detected] if detected else [], sha256=digest(self.text(source)), resumen=insight, motivo=reason)
 
@@ -2453,7 +2499,7 @@ class Client:
         # Estimación del contexto por caracteres/4; no es consumo facturado ni incluye el sistema.
         return (len(json.dumps(context, ensure_ascii=False)) + 3) // 4
 
-    def ask(self, tech, question, expected=None, service=None):
+    def ask(self, tech, question, expected=None, service=None, prefix=''):
         started, levels = time.monotonic(), []
         def finish(result):
             if 'datos_verificados' not in result and result.get('verificada') and result.get('cita'):
@@ -2472,11 +2518,13 @@ class Client:
         if expected is None:
             block('ARGUMENTOS', 'Sin --servicio debes indicar --version.')
         version(expected, tech == 'jdk')
-        wanted = self.catalog['tecnologias'][tech] + ' ' + expected
+        wanted = prefix + self.catalog['tecnologias'][tech] + ' ' + expected
         if associated is not None:
             nb, meta = self.notebook(associated['notebook'])
+            if nb.get('name') != wanted:
+                block('NOTEBOOK', 'La asociación no corresponde al prefijo de documentación solicitado.')
         else:
-            candidates = [n for n in self.items('/api/notebooks') if n.get('name') in (wanted, '[prueba 08f] ' + wanted, '[prueba 08g] ' + wanted) and not n.get('archived')]
+            candidates = [n for n in self.items('/api/notebooks') if n.get('name') == wanted and not n.get('archived')]
             if len(candidates) != 1:
                 block('NOTEBOOK', 'No hay un único notebook activo para esta tecnología y versión.')
             nb, meta = self.notebook(candidates[0]['id'])
@@ -2638,7 +2686,7 @@ def main():
     prep = commands.add_parser('preparar')
     prep.add_argument('--tecnologia', required=True)
     prep.add_argument('--version', required=True)
-    prep.add_argument('--prefijo', default='')
+    prep.add_argument('--prefijo')
     prep.add_argument('--reactivar', action='store_true')
     prep.add_argument('--confirmar', action='store_true')
     load = commands.add_parser('cargar')
@@ -2655,11 +2703,13 @@ def main():
     load.add_argument('--confirmar', action='store_true')
     load.add_argument('--control-sin-version', action='store_true')
     load.add_argument('--revalidar', action='store_true')
+    load.add_argument('--prefijo')
     ask = commands.add_parser('preguntar')
     ask.add_argument('tecnologia')
     ask.add_argument('pregunta')
     ask.add_argument('--version')
     ask.add_argument('--servicio')
+    ask.add_argument('--prefijo')
     archive = commands.add_parser('archivar')
     archive.add_argument('notebook')
     archive.add_argument('--confirmar', action='store_true')
@@ -2688,6 +2738,22 @@ def main():
     try:
         args = parser.parse_args()
         root = Path(__file__).resolve().parents[1]
+        prefix = prefijo_prueba(args) if args.command in ('estado', 'preparar', 'cargar', 'preguntar') else ''
+        writes = args.command == 'preparar' or (getattr(args, 'confirmar', False) and args.command in
+            ('cargar', 'asociar', 'archivar', 'resolver-bom', 'ampliar-catalogo', 'retirar-ausentes'))
+        with bloqueo_orden(root) if writes else nullcontext():
+            return ejecutar_orden(args, root, prefix)
+    except Blocked as error:
+        print(json.dumps({'estado': 'bloqueado', 'error': {'codigo': error.code, 'mensaje': error.message}}, ensure_ascii=False))
+        return 2
+    except (ValueError, OSError):
+        print(json.dumps({'estado': 'bloqueado', 'error': {'codigo': 'CONTRATO', 'mensaje': 'Revisa la configuración o los permisos de documentación.'}}, ensure_ascii=False))
+        return 2
+
+
+def ejecutar_orden(args, root, prefix):
+    client = None
+    try:
         if getattr(args, 'confirmar', False) and (
                 args.command in ('cargar', 'asociar', 'archivar', 'resolver-bom', 'ampliar-catalogo', 'retirar-ausentes')
                 or (args.command == 'preparar' and args.reactivar)):
@@ -2708,13 +2774,13 @@ def main():
         elif args.command == 'retirar-ausentes':
             result = client.retirar_ausentes(args.notebook, args.confirmar)
         elif args.command == 'estado':
-            result = client.state(args.notebook, args.prefijo)
+            result = client.state(args.notebook, None if args.notebook else prefix)
         elif args.command == 'preparar':
-            result = client.prepare(args.tecnologia, args.version, args.prefijo, args.reactivar, args.confirmar)
+            result = client.prepare(args.tecnologia, args.version, prefix, args.reactivar, args.confirmar)
         elif args.command == 'cargar':
-            result = client.load(args.notebook, args.url, args.entrada, args.confirmar, args.control_sin_version, archivo=args.archivo, usuario_url=args.usuario_url, tipo=args.tipo, publica=args.documentacion_publica, correspondencia=args.confirmar_correspondencia, sha_aprobado=args.sha256_aprobado, procedencia=args.procedencia_url, revalidar=args.revalidar)
+            result = client.load(args.notebook, args.url, args.entrada, args.confirmar, args.control_sin_version, archivo=args.archivo, usuario_url=args.usuario_url, tipo=args.tipo, publica=args.documentacion_publica, correspondencia=args.confirmar_correspondencia, sha_aprobado=args.sha256_aprobado, procedencia=args.procedencia_url, revalidar=args.revalidar, prefix=prefix)
         elif args.command == 'preguntar':
-            result = client.ask(args.tecnologia, args.pregunta, args.version, args.servicio)
+            result = client.ask(args.tecnologia, args.pregunta, args.version, args.servicio, prefix)
         elif args.command == 'asociar':
             result = client.registro.associate(args.servicio, args.tecnologia, args.version, args.confirmar, args.quitar, args.sin_documentacion, args.motivo)
         else:

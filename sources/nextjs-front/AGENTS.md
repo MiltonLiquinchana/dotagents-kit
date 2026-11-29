@@ -12,6 +12,7 @@ proyecto). Los marcadores `<clave>` que aparezcan en skills, reglas o workflows 
 - Para generar o actualizar notas de conocimiento de ficheros sin implementar cambios de código, sigue [.agents/workflows/knowledge-base.md](.agents/workflows/knowledge-base.md).
 
 ## Reglas globales
+- Todos los mensajes al usuario, también los breves entre herramientas, van en el idioma del usuario.
 - **Criterio senior**: Decide con criterio de desarrollador frontend senior. No pidas permiso para decisiones técnicas cubiertas por las reglas.
 - **Confirmación explícita**: Solicita confirmación solo en decisiones irreversibles: cambios de dependencias mayores, cambios de contrato público entre capas o eliminación de componentes reutilizables.
 - **Secretos protegidos**: Ninguna tarea lee ni cita credenciales ni pasa archivos sensibles como contexto. Nunca escribas tokens en texto plano ni comandos. Está prohibido leer archivos de configuración para extraer un token, aunque no se imprima; solo los scripts de `.agents` pueden usarlo internamente. Si una credencial falla, detente e informa. Nunca pruebes otras credenciales, usuarios o servidores ni adivines contraseñas. Excepción: los datos de prueba que permite `.agents/rules/agent-browser.md`. Las rutas concretas de este proyecto están en `.agents/rules/project.md`.

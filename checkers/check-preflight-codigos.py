@@ -38,11 +38,12 @@ def check(project):
         seen = set()
         for f in sorted((agents / 'workflows').rglob('*.md')):
             for cmd in re.findall(r'`(bash \.agents/scripts/preflight\.sh[^`\n]*)`', f.read_text()):
-                m = re.fullmatch(r'bash \.agents/scripts/preflight\.sh --workflow ([\w-]+) --fase (entrada|cierre)(?: --dato [a-z_][a-z0-9_]*=[^\s=]+)*', cmd)
+                m = re.fullmatch(r'bash \.agents/scripts/preflight\.sh --workflow ([\w-]+) --fase (entrada|cierre)(?: --dato [a-z_][a-z0-9_]*=[^\s=]+)*(?: --plan [^\s]+)?', cmd)
                 if not m:
                     if cmd == 'bash .agents/scripts/preflight.sh' and f.name == 'change-version.md': continue
                     errors.append(f'{f.name}: invocación sin workflow/fase válidos: {cmd}'); continue
                 name, phase = m.groups(); seen.add(name)
+                if '--plan ' in cmd and phase != 'cierre': errors.append('plan fuera de cierre: ' + cmd)
                 if name not in workflows: errors.append(f'{f.name}: workflow desconocido {name}')
                 if name != f.stem: errors.append(f'{f.name}: cita el workflow ajeno {name}')
                 if name == 'change-version' and phase == 'cierre': errors.append('change-version no ejecuta preflight al cierre')
@@ -59,6 +60,10 @@ def check(project):
                 for phase in ('entrada', 'cierre'):
                     if row['clases'][wf['grupo'] + '_' + phase] not in ('aviso', 'bloqueo', 'plan'): errors.append('clase inválida: ' + code)
             if code in {'REGENERAR','PREPARACION','STACK_INVALIDO','HERRAMIENTA','REPOSITORIO','PLANTILLA','SERVICIOS'} and any(v != 'bloqueo' for v in row['clases'].values()): errors.append('no es bloqueo universal: ' + code)
+        for code in ('ARBOL_PLAN', 'ENTORNOS_AJENO'):
+            row = codes.get(code, {})
+            if row.get('estricto') != 'aviso' or set(row.get('clases', {}).values()) != {'aviso'} or len(row.get('clases', {})) != 6:
+                errors.append('aviso no bloqueante inválido: ' + code)
         for g in ('V', 'D'):
             if codes['OPEN_NOTEBOOK']['clases'][g + '_entrada'] != 'bloqueo': errors.append('OPEN_NOTEBOOK no bloquea entrada ' + g)
         if not {'REGENERAR','PLANTILLA','HERRAMIENTA','STACK_CODIGO','REGISTRO'} <= set(codes): errors.append('faltan códigos base')

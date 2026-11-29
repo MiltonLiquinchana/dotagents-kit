@@ -4,9 +4,7 @@ description: Planificar y aprobar un cambio coordinado de versión en todos los 
 
 # Cambiar una versión del back
 
-Para toda la documentación de este workflow, antes y después de escribir, sigue la regla de ejecución
-de `.agents/workflows/preparar-documentacion.md` (una orden que escribe por llamada, esperar y leer
-su resultado antes de la siguiente).
+Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
 
 1. **Preflight y diagnóstico inicial.**
    - Ejecuta `bash .agents/scripts/preflight.sh --workflow change-version --fase entrada`. Conserva salida y exit: los códigos y clases están en `.agents/config/codigos.yaml`. Exit 1 detiene; PREPARACION solo permite proponer el comando con permiso y repetir, nunca seguir como pendiente. Exit 2 es error de uso. Exit 0 permite elaborar el plan, sin dar por pasados controles omitidos.
@@ -18,10 +16,10 @@ su resultado antes de la siguiente).
    - Solo pregunta la versión cuando el usuario quiere cambiar algo que `stack.yaml` no fija (una librería/coordenada concreta) o cuando `stack.yaml` y el código ya coinciden. En ese caso el plan enumera las líneas de `.agents/stack.yaml` que edita el usuario y la escritura espera a que el usuario las edite.
    - Si el usuario no quiere subir el código, la alternativa es que él vuelva `backend.java` y/o `backend.spring_boot` en `.agents/stack.yaml` a la versión del código.
    - `context-analyzer` identifica todos los servicios afectados por la dependencia, plugin, BOM o Java. `spring-architect` prepara un único plan; `microservices-architect` revisa compatibilidad entre servicios cuando corresponda. Alinea todas las versiones compartidas, incluidas pruebas y procesadores.
-   - Si la tabla antes/después cambia `backend.java` o el control de versiones bloquea por el wrapper, incluye por servicio el wrapper actual (`gradle_wrapper` del inventario), el destino y el mínimo para ejecutar esa Java según `.agents/config/gradle-java.json`. El destino debe admitir el JDK del nodo y el JDK local que ejecutará Gradle; confirma sus versiones, sin confundirlas con el toolchain. Si Java no figura en la tabla o el wrapper no es resoluble/comparable, declara la limitación y pide al mantenedor que amplíe la tabla o al usuario que confirme la compatibilidad antes de aprobar el destino; no inventes un mínimo.
+   - Si la tabla antes/después cambia `backend.java` o el control de versiones bloquea por el wrapper, incluye por servicio el wrapper actual (`gradle_wrapper` del inventario), el destino y el mínimo para ejecutar esa Java según `.agents/config/gradle-java.json`. El destino debe admitir el JDK del nodo y el JDK local que ejecutará Gradle; cita sus versiones ya decididas en stack.yaml; pregunta solo si el código o jdk_url las contradicen o falta el dato necesario, sin confundirlas con el toolchain. Si Java no figura en la tabla o el wrapper no es resoluble/comparable, declara la limitación y pide al mantenedor que amplíe la tabla o al usuario que confirme la compatibilidad antes de aprobar el destino; no inventes un mínimo.
 
 3. **Plan de documentación y citas (antes de escribir builds).**
-   - Sigue la regla de ejecución de `.agents/workflows/preparar-documentacion.md`: una orden que escribe por llamada, espera y lee el resultado antes de seguir.
+   - Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
    - Para las versiones **literales de destino** aprobadas en la tabla (JDK, Spring Boot, plugins y dependencias con versión literal): prepara y carga documentación con `.agents/workflows/preparar-documentacion.md`, invocado con la excepción de change-version (versiones de destino aprobadas, no las del inventario actual) solo para `preparar` y `cargar`, nunca para `asociar`. Todas las URL, asociaciones, archivos y reactivaciones requieren aprobación.
    - Obtén citas de compatibilidad con `python3 -I -B .agents/scripts/documentacion.py preguntar TECNOLOGIA PREGUNTA --version V` y regístralas en el plan como `datos_verificados` (Spring Boot con Java: B14). Si falta concretar una URL, se aprueba como enmienda del mismo plan antes de cargarla.
    - Para Gradle/Java cita `.agents/config/gradle-java.json`: registra en el plan su `fuente`, `verificado` y el mínimo de `minimos` para ejecutar Gradle. Gradle se respalda con esa tabla, sin preparar, cargar ni asociar documentación de Gradle en el catálogo; esta compatibilidad queda exceptuada de la ampliación genérica indicada abajo.
@@ -38,7 +36,7 @@ su resultado antes de la siguiente).
    - Si cambia Java, lee `backend.jdk_ruta_desarrollo`: con `null` no toques esa propiedad. Con ruta, incluye `python3 -I -B .agents/scripts/servicios.py escribir-jdk-ruta <servicio>...` para los servicios aprobados, sin abrir `gradle.properties`. Si la ruta no contiene la versión nueva, enumera la clave entre las que confirma y edita el usuario y espera antes de escribir. Nunca inventes rutas.
    - Si afecta `backend.java` o `backend.spring_boot` y `stack.yaml` y el código ya coinciden pero el usuario quiere otra versión, el plan enumera las líneas de `.agents/stack.yaml` que editará el usuario. Si `stack.yaml` ya trae el destino, no hay líneas que editar. Ningún agente edita el stack.
 <!-- si devops.infraestructura=jenkins-kubernetes -->
-   - Si cambia Java, el mismo plan enumera también `devops.java_home_nodo`, `devops.java_home_contenedor` y `devops.jdk_url`, con valores que confirma y edita el usuario. Incluye Dockerfile, Jenkinsfile y demás artefactos DevOps existentes que dependan de esas claves. Propón como `java_home_contenedor` la carpeta que crea el tar de `jdk_url` bajo `/opt/` (por ejemplo `/opt/jdk-27.0.1.0.3`) y pide confirmación; si el nombre no permite saber la carpeta, pregunta, sin descargar ni inventarla. No inventes instalaciones del nodo ni descargas. `devops-engineer` propone los cambios de artefactos dentro del mismo alcance aprobado. No leas secretos, account/ ni kubeconfig y no apliques manifiestos.
+   - Cita los datos de entorno ya decididos en stack.yaml, incluidos devops.java_home_nodo, devops.java_home_contenedor y devops.jdk_url, sin pedir confirmación de nuevo. Incluye los artefactos existentes que dependen de esas claves. Solo si el código o jdk_url contradicen los datos, muestra la contradicción y pide la decisión y edición del usuario; si falta un dato necesario, pregúntalo, sin descargar ni inventar rutas.
    - Antes de pedir aprobación ejecuta `python3 -I -B .agents/scripts/servicios.py entornos` y `python3 -I -B .agents/scripts/servicios.py validar-entornos`. Si `validar-entornos` falla por datos de un servicio (puerto no resoluble o varios puertos distintos), repórtalo con el remedio indicado por el script y **sigue**: inclúyelo en la lista de pendientes del plan (dentro de este bloque marcado) sin intentar arreglarlo ni bloquear el flujo de change-version por ello.
 <!-- fin -->
    - Incluye la documentación de la nueva versión, los vínculos de cada servicio y qué notebooks anteriores podrán archivarse cuando no tengan usuarios.
@@ -53,7 +51,7 @@ su resultado antes de la siguiente).
    - Para cada subida de wrapper aprobada, desde la carpeta del servicio ejecuta `./gradlew wrapper --gradle-version <X> --gradle-distribution-sha256-sum <suma publicada>`, con permiso del usuario para Gradle y red y usando el JDK aprobado que admite el wrapper actual. Incluye en la revisión los cuatro archivos del wrapper enumerados en el plan; no sustituyas la suma publicada por una calculada sobre una descarga sin verificar.
 
 7. **Documentación posterior y asociación.**
-   - Sigue la regla de ejecución de `.agents/workflows/preparar-documentacion.md`: una orden que escribe por llamada, espera y lee el resultado antes de seguir.
+   - Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
    - Ejecuta la preparación/carga aprobada que falte tras escribir, incluido `resolver-bom` y documentación de las tecnologías con `bom_propiedad` (Lombok; con gateway, Spring Cloud Gateway).
 <!-- si devops.infraestructura=jenkins-kubernetes -->
      Incluye Spring Cloud Kubernetes cuando se use.
@@ -90,3 +88,12 @@ Con modo generar, DevOps corre después de la escritura exitosa y antes de compa
 Antes de aprobar cualquier plan, sigue `.agents/workflows/references/decisiones-stack.md`; consulta clases, remedios y códigos que resuelve este workflow en `.agents/config/codigos.yaml`.
 
 Los avisos DevOps del registro solo van a pendientes con su remedio; este workflow no los incorpora al plan.
+
+Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
+Si la herramienta puede abrir archivos en el editor, abre ese archivo; si no, facilita su ruta como enlace.
+En el chat deja un resumen de 5–10 líneas: qué cambia, cuántos archivos y riesgos, seguido del enlace y la pregunta de aprobación.
+Si el usuario pide ajustes, reescribe ese mismo archivo y explica qué cambió antes de volver a pedir aprobación.
+Al aprobar, forma `approved-plan.md` con el campo o bloque de aprobación que ya exige el consumidor: `aprobacion` con el texto literal del usuario y `fecha` en formato ISO-8601, seguido del contenido de `plan-propuesto.md` copiado sin cambios. Para operaciones destructivas, la aprobación debe nombrar explícitamente la operación, como exige el contrato vigente. «Literal» se refiere al cuerpo del plan, no al bloque de aprobación. `manifest.md` registra el seguimiento y no sustituye al campo de aprobación de `approved-plan.md`.
+
+`approved-plan.md` no se edita después de aprobarlo salvo con una enmienda aprobada; si el comparador falla por formato, detente y repórtalo.
+Lee configuración solo con `servicios.py config`, indicando las claves necesarias. Nunca leas `application-feature.yaml` ni enmascares archivos con `sed`; consulta únicamente la salida segura del lector. No leas secretos, `.env*`, kubeconfig ni `account/`.

@@ -18,10 +18,10 @@ public class ClerkWebhookController {
     }
     @PostMapping("/webhooks/clerk") public ResponseEntity<?> webhook(@RequestBody String payload,@RequestHeader HttpHeaders headers) {
         try { verifier.verify(payload,headers); }
-        catch (IllegalArgumentException ex) { return ResponseEntity.badRequest().body(new ExceptionResponse("Firma o cabeceras inválidas","DATOS_INVALIDOS")); }
+        catch (IllegalArgumentException ex) { return ResponseEntity.badRequest().body(new ExceptionResponse("Firma o cabeceras inválidas"__CODIGO["DATOS_INVALIDOS"]__)); }
         JsonNode event;
         try { event=json.readTree(payload); }
-        catch (Exception ex) { return ResponseEntity.badRequest().body(new ExceptionResponse("JSON inválido","DATOS_INVALIDOS")); }
+        catch (Exception ex) { return ResponseEntity.badRequest().body(new ExceptionResponse("JSON inválido"__CODIGO["DATOS_INVALIDOS"]__)); }
         JsonNode data=event.path("data");
 // si integraciones.gestion_usuarios=organizaciones
         if (!"organizationMembership.created".equals(event.path("type").asString())) return ResponseEntity.ok().build();
@@ -32,7 +32,7 @@ public class ClerkWebhookController {
         String userId=user.path("user_id").asString(null);
         String correo=user.path("identifier").asString(null);
         String org=data.path("organization").path("id").asString(null);
-        if (userId==null || org==null) return ResponseEntity.badRequest().body(new ExceptionResponse("Evento incompleto","DATOS_INVALIDOS"));
+        if (userId==null || org==null) return ResponseEntity.badRequest().body(new ExceptionResponse("Evento incompleto"__CODIGO["DATOS_INVALIDOS"]__));
         service.vincular(perfilId,userId,correo,org);
 // si integraciones.gestion_usuarios=aplicacion
         if (!"user.created".equals(event.path("type").asString())) return ResponseEntity.ok().build();
@@ -43,7 +43,7 @@ public class ClerkWebhookController {
         String primary=data.path("primary_email_address_id").asString(null);
         for (JsonNode email:data.path("email_addresses"))
             if (primary!=null && primary.equals(email.path("id").asString(null))) correo=email.path("email_address").asString(null);
-        if (userId==null) return ResponseEntity.badRequest().body(new ExceptionResponse("Evento incompleto","DATOS_INVALIDOS"));
+        if (userId==null) return ResponseEntity.badRequest().body(new ExceptionResponse("Evento incompleto"__CODIGO["DATOS_INVALIDOS"]__));
         service.vincular(perfilId,userId,correo);
 // fin
         return ResponseEntity.ok().build();

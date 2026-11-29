@@ -25,6 +25,8 @@ El plan incluye literalmente estas secciones; cada ruta parte de la raíz del re
 ## Archivos a crear o modificar
 Una viñeta por ruta, sin subencabezados ni tablas dentro de la sección.
 - `ruta/desde/la/raíz/del/repo.ext` — crear | modificar | borrar: motivo
+- `origen.ext` → `destino.ext` — renombrar: motivo
+- `git rm --cached` de `ruta.ext` — retirar del índice conservando en disco: motivo
 (incluye aquí también las pruebas nuevas o modificadas; así las escriben `backend-developer`/`file-writer` y `comparar-plan.py` las exige)
 
 ## Pruebas a crear o modificar
@@ -33,7 +35,7 @@ Una viñeta por ruta, sin subencabezados ni tablas dentro de la sección.
 
 La documentación (README) va en la primera sección: la escribe `file-writer`. Las pruebas nuevas o modificadas se listan en ambas secciones.
 
-Antes de presentar el plan para aprobación, guarda el borrador en `RUN_DIR/plan-draft.md` y ejecuta `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/plan-draft.md --solo-plan`. Con exit 2, completa la sección y repite la comprobación antes de presentarlo; con otro error, detente e informa con la salida literal. Repite esta validación tras cualquier ajuste del plan antes de volver a pedir aprobación.
+Antes de presentar el plan para aprobación, guarda el borrador en `RUN_DIR/plan-propuesto.md` y ejecuta `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/plan-propuesto.md --solo-plan`. Con exit 2, completa la sección y repite la comprobación antes de presentarlo; con otro error, detente e informa con la salida literal. Repite esta validación tras cualquier ajuste del plan antes de volver a pedir aprobación.
 
 ```text
 ⏸️ ESPERANDO APROBACIÓN — Responde "aprobado" para continuar o indica los cambios necesarios.
@@ -41,13 +43,15 @@ Antes de presentar el plan para aprobación, guarda el borrador en `RUN_DIR/plan
 
 - **Enmienda del plan aprobado**: vale aquí lo definido en la Ruta Completa (Paso 1e): una fase posterior que no pueda cumplir el plan devuelve `bloqueado` con la causa; el orquestador propone el cambio acotado con su diff, archiva el plan anterior en `history/approved-plan.<n>.md` con sus artefactos congelados si cambian, añade una fila al manifest con `enmienda <n>`, no consume iteraciones y respeta el tope de 2 enmiendas por feature.
 
-- **Si el usuario aprueba**: el workflow escribe `RUN_DIR/approved-plan.md` con el contenido del plan y la cabecera:
+- **Si el usuario aprueba**: forma `RUN_DIR/approved-plan.md` con el bloque de aprobación vigente (texto literal del usuario y fecha), seguido del cuerpo de `RUN_DIR/plan-propuesto.md` sin cambios; manifest.md registra el seguimiento y no sustituye al campo de aprobación.
+  El bloque de aprobación conserva la forma requerida por los consumidores; para una operación destructiva, el texto literal debe nombrarla. Después del bloque se copia el cuerpo del plan sin cambios:
   ```markdown
   ---
   aprobacion: "<texto literal del usuario>"
   fecha: <ISO-8601>
   Documentación: sí | no
   ---
+  <cuerpo íntegro de RUN_DIR/plan-propuesto.md, sin cambios>
   ```
   Avanza a C3.
 
@@ -216,3 +220,13 @@ Antes de aprobar o enmendar el plan, aplica `.agents/workflows/references/decisi
 Antes de aprobar el plan de esta ruta, aplica el párrafo común de perfiles y DevOps de `.agents/workflows/references/decisiones-stack.md`.
 
 Solo con `herramientas.codebase_memory: true`, resuelve `<proyecto>` con `python3 -I -B .agents/scripts/codebase-memory.py --resolver` (exit 0) antes de las consultas. Un resultado vacío requiere comprobar cobertura con `check_index_coverage` y, si hay duda, buscar en fuente.
+
+Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
+
+Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
+Si la herramienta puede abrir archivos en el editor, abre ese archivo; si no, facilita su ruta como enlace.
+En el chat deja un resumen de 5–10 líneas: qué cambia, cuántos archivos y riesgos, seguido del enlace y la pregunta de aprobación.
+Si el usuario pide ajustes, reescribe ese mismo archivo y explica qué cambió antes de volver a pedir aprobación.
+Al aprobar, forma `approved-plan.md` con el campo o bloque de aprobación que ya exige el consumidor: `aprobacion` con el texto literal del usuario y `fecha` en formato ISO-8601, seguido del contenido de `plan-propuesto.md` copiado sin cambios. Para operaciones destructivas, la aprobación debe nombrar explícitamente la operación, como exige el contrato vigente. «Literal» se refiere al cuerpo del plan, no al bloque de aprobación. `manifest.md` registra el seguimiento y no sustituye al campo de aprobación de `approved-plan.md`.
+
+`approved-plan.md` no se edita después de aprobarlo salvo con una enmienda aprobada; si el comparador falla por formato, detente y repórtalo.

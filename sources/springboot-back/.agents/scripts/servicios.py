@@ -2,6 +2,7 @@
 """servicios.py — consulta el disco: servicios del repositorio, puertos y variables de entorno.
 
 Uso (desde la raíz del repositorio del proyecto):
+    python3 -I -B .agents/scripts/servicios.py config <servicio> --claves k1,k2 [--perfil p]  # JSON seguro por documento
     python3 -I -B .agents/scripts/servicios.py escribir-jdk-ruta <servicio>...  # solo la línea JDK aprobada
     python3 -I -B .agents/scripts/servicios.py nombres [servicio] [--entorno CARPETA]  # identidad y nombres, JSON
     python3 -I -B .agents/scripts/servicios.py listar            # servicios con group, puertos, context-path y nodePort
@@ -459,18 +460,28 @@ def cmd_variables_json(raiz):
     return 0
 
 
-def cmd_validar_entornos(raiz):
+def cmd_validar_entornos(raiz, argv_rest=None):
+    selected = None
+    if argv_rest is not None and argv_rest:
+        if len(argv_rest) != 2 or argv_rest[0] != '--servicios':
+            print('Uso: servicios.py validar-entornos [--servicios a,b]', file=sys.stderr)
+            return 2
+        selected = set(filter(None, argv_rest[1].split(',')))
+        if selected - set(servicios(raiz)):
+            raise ValueError('servicio desconocido')
     mapa, data = entornos(raiz), stack_local(raiz)
     if not mapa:
         print('OK: sin entornos Kubernetes que comparar.')
         return 0
     gateway = data.get('backend', {}).get('gateway')
     intervalos, gateways, usados, esperados, errores = [], [], {}, {}, []
+    def error(text, services=()):
+        errores.append((text, frozenset(services)))
     def reservar(puerto, owner, origen):
         if not 30000 <= puerto <= 32767:
-            errores.append('nodePort fuera de rango: ' + owner[0] + '/' + owner[1])
+            error('nodePort fuera de rango: ' + owner[0] + '/' + owner[1], [owner[1]])
         if puerto in usados and usados[puerto] != owner:
-            errores.append('nodePort repetido ' + str(puerto) + ': ' + '/'.join(usados[puerto]) + ' y ' + '/'.join(owner))
+            error('nodePort repetido ' + str(puerto) + ': ' + '/'.join(usados[puerto]) + ' y ' + '/'.join(owner), [usados[puerto][1], owner[1]])
         usados[puerto] = owner
     identidades = {item['servicio']: item for item in calcular_nombres(raiz)}
     lista = list(identidades)
@@ -481,21 +492,21 @@ def cmd_validar_entornos(raiz):
         for servicio in lista:
             base = identidades[servicio]['base']
             if not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?', base):
-                errores.append(carpeta + '/' + servicio + ': base no válida para Kubernetes (RFC 1123); rootProject.name=' + identidades[servicio]['nombre'])
+                error(carpeta + '/' + servicio + ': base no válida para Kubernetes (RFC 1123); rootProject.name=' + identidades[servicio]['nombre'], [servicio])
             if len(base + '-' + cfg['sufijo'] + '-service-container') > 63:
-                errores.append(carpeta + '/' + servicio + ': nombre final de recurso excede 63 caracteres')
+                error(carpeta + '/' + servicio + ': nombre final de recurso excede 63 caracteres', [servicio])
             valores_puerto = puertos_resueltos(raiz, servicio, cfg['sufijo'])
             if not valores_puerto:
-                errores.append(carpeta + '/' + servicio + ': puerto no resoluble del perfil ni del base; declara server.port en el application.yaml del servicio mediante un plan aprobado (.agents/workflows/incorporate-service.md)')
+                error(carpeta + '/' + servicio + ': puerto no resoluble del perfil ni del base; declara server.port en el application.yaml del servicio mediante un plan aprobado (.agents/workflows/incorporate-service.md)', [servicio])
                 continue
             if len(valores_puerto) > 1:
-                errores.append(carpeta + '/' + servicio + ': varios puertos distintos en la configuración (' + ', '.join(str(p) for p in valores_puerto) + '); deja un único server.port efectivo para el perfil o el base.')
+                error(carpeta + '/' + servicio + ': varios puertos distintos en la configuración (' + ', '.join(str(p) for p in valores_puerto) + '); deja un único server.port efectivo para el perfil o el base.', [servicio])
                 continue
             puerto = valores_puerto[0]
             if servicio == gateway:
                 nodo = cfg.get('gateway_nodo_puerto')
                 if nodo is None:
-                    errores.append(carpeta + ': falta gateway_nodo_puerto'); continue
+                    error(carpeta + ': falta gateway_nodo_puerto'); continue
                 gateways.append((carpeta, nodo))
             else:
                 offsets.append(puerto - 8080)
@@ -505,7 +516,7 @@ def cmd_validar_entornos(raiz):
         if gateway and not os.path.isdir(os.path.join(raiz, str(gateway))):
             nodo = cfg.get('gateway_nodo_puerto')
             if nodo is None:
-                errores.append(carpeta + ': falta gateway_nodo_puerto')
+                error(carpeta + ': falta gateway_nodo_puerto')
             else:
                 gateways.append((carpeta, nodo))
                 reservar(nodo, (carpeta, gateway), 'stack')
@@ -515,22 +526,25 @@ def cmd_validar_entornos(raiz):
     for i, (a, lo, hi) in enumerate(intervalos):
         for b, lo2, hi2 in intervalos[i + 1:]:
             if max(lo, lo2) <= min(hi, hi2):
-                errores.append('rangos NodePort solapados: ' + a + ' y ' + b)
+                error('rangos NodePort solapados: ' + a + ' y ' + b)
         for carpeta, puerto in gateways:
             if lo <= puerto <= hi:
-                errores.append('gateway de ' + carpeta + ' ocupa el rango de servicios de ' + a)
+                error('gateway de ' + carpeta + ' ocupa el rango de servicios de ' + a)
     for servicio in lista:
         for item in node_ports_detalle(raiz, servicio):
             if mapa.get(item['carpeta'], {}).get('desplegar') is not True:
                 continue
             owner = (item['carpeta'], servicio)
             if owner in esperados and esperados[owner] != item['nodePort']:
-                errores.append(item['archivo'] + ': nodePort no coincide con el entorno y perfil declarados')
+                error(item['archivo'] + ': nodePort no coincide con el entorno y perfil declarados', [servicio])
             reservar(item['nodePort'], owner, item['archivo'])
     if errores:
-        for error in sorted(set(errores)):
-            print('BLOCKED: ' + error)
-        return 1
+        blocked = False
+        for text, owners in sorted(set(errores), key=lambda item: item[0]):
+            block = selected is None or not owners or bool(selected & owners)
+            print(('BLOCKED: ' if block else 'aviso: ') + text)
+            blocked |= block
+        return int(blocked)
     print('OK: rangos y nodePorts por entorno sin colisiones; gateway explícito.')
     return 0
 
@@ -805,6 +819,10 @@ def cmd_validar_gateway(raiz, argv=None):
         print('aviso: GatewayConfig.java fuera de alcance o ilegible.', file=sys.stderr)
         return 2
 
+    tokens = r'"(?:\\.|[^"\\])*"|/\*[\s\S]*?\*/|//[^\n]*'
+    sin_comentarios = re.sub(tokens, lambda m: m[0] if m[0].startswith('"') else '', contenido)
+    constante_sufijo = bool(re.search(
+        r'\bprivate\s+static\s+final\s+String\s+SUFIJO_SERVICIO\s*=\s*"-service"\s*;', sin_comentarios))
     # Parsear bloques .route(...) con balanceo exacto de paréntesis respetando strings y comentarios
     rutas = []
     pos = 0
@@ -968,12 +986,14 @@ def cmd_validar_gateway(raiz, argv=None):
             # en la comparación de identidades. Una URI sin sufijo no es otro servicio.
             sufijos = {cfg.get('sufijo') for cfg in data.get('devops', {}).get('entornos', {}).values() if isinstance(cfg, dict)}
             patron = r'^["\']lb://([A-Za-z0-9_-]+)-["\']\s*\+\s*properties[.]sufijo\(\)\s*\+\s*["\']-service["\']$'
+            if constante_sufijo:
+                patron = patron[:-1] + r'|^["\']lb://([A-Za-z0-9_-]+)-["\']\s*\+\s*properties[.]sufijo\(\)\s*\+\s*SUFIJO_SERVICIO$'
             dinamica = re.fullmatch(patron, ruta['uri_raw'])
             if not dinamica or not any(isinstance(s, str) and s for s in sufijos):
                 incoherencias.append('incoherencia: ruta ' + route_id + ': lb:// sin sufijo de entorno; usa properties.sufijo() y un entorno declarado')
                 base_lb = None
             else:
-                base_lb = dinamica[1]
+                base_lb = dinamica[1] or dinamica[2]
         por_id, por_lb = por_base.get(base_id), por_base.get(base_lb)
         if por_id and por_lb and por_id['servicio'] != por_lb['servicio']:
             incoherencias.append('incoherencia: id y lb:// identifican servicios distintos en ruta ' + route_id)
@@ -994,7 +1014,11 @@ def cmd_validar_gateway(raiz, argv=None):
         if infra == 'jenkins-kubernetes':
             uri = '"lb://' + base + '-" + properties.sufijo() + "-service"'
             cabecera = '"api-' + base + '-" + properties.sufijo()'
-            if re.sub(r'\s+', '', ruta['uri_raw']) != re.sub(r'\s+', '', uri): motivos.append('uri esperada ' + uri)
+            alternativas = [uri]
+            if constante_sufijo:
+                uri = uri.replace('"-service"', 'SUFIJO_SERVICIO')
+                alternativas.append(uri)
+            if not any(re.sub(r'\s+', '', ruta['uri_raw']) == re.sub(r'\s+', '', candidate) for candidate in alternativas): motivos.append('uri esperada ' + uri)
         else:
             puerto = puerto_efectivo(raiz, service, data.get('backend', {}).get('perfil_local') or 'feature')
             uri = '"http://localhost:' + str(puerto) + '"'
@@ -1160,6 +1184,80 @@ def _yaml_valor(lines, n, indent):
     if raw.startswith('[') and raw.endswith(']'):
         return [scalar(x) for x in re.split(r',\s*(?=(?:[^\"\']*[\"\'][^\"\']*[\"\'])*[^\"\']*$)', raw[1:-1]) if x.strip()]
     return scalar(raw)
+
+
+def configuracion_servicio(raiz, servicio, claves, perfil=None):
+    if servicio not in servicios(raiz) or not claves or any(
+            not re.fullmatch(r'[A-Za-z_][\w.-]*', key) for key in claves):
+        raise ValueError('servicio o claves no válidos')
+    if perfil is not None and not re.fullmatch(r'[\w-]+', perfil):
+        raise ValueError('perfil no válido')
+    resources = Path(raiz) / servicio / 'src/main/resources'
+    result = {'servicio': servicio, 'archivos': []}
+    if not resources.is_dir():
+        return result
+    protected = re.compile(r'password|passwd|username|secret|token|key|credential|private', re.I)
+    variable = re.compile(r'\$\{([A-Za-z_][A-Za-z0-9_]*)(:)?[^}]*\}')
+    for file in sorted(resources.iterdir()):
+        if not re.fullmatch(r'application(?:-[\w-]+)?\.(?:yaml|yml)', file.name):
+            continue
+        if perfil is not None and file.stem not in ('application', 'application-' + perfil):
+            continue
+        if not file.resolve().is_relative_to(resources.resolve()):
+            raise ValueError('archivo fuera del servicio')
+        documents = re.split(r'(?m)^---[ \t]*(?:#.*)?$', file.read_text(encoding='utf-8'))
+        if len(documents) > 1 and not any(line.strip() and not line.lstrip().startswith('#') for line in documents[0].splitlines()):
+            documents = documents[1:]
+        for number, document in enumerate(documents, 1):
+            lines = document.splitlines()
+            entries = {}
+            for key, n, indent in _yaml_entradas(lines):
+                if key in entries:
+                    raise ValueError('clave duplicada')
+                entries[key] = (n, indent)
+            activation = None
+            if 'spring.config.activate.on-profile' in entries:
+                activation = _yaml_valor(lines, *entries['spring.config.activate.on-profile'])
+                if not isinstance(activation, str):
+                    raise ValueError('activación no escalar')
+            if perfil is not None and activation and activation not in (perfil, 'k8s'):
+                continue
+            values = {}
+            for key in claves:
+                item = dict(presente=key in entries, valor=None, variable=None, respaldo=None,
+                            oculto=file.stem == 'application-feature' or bool(protected.search(key)))
+                if key in entries:
+                    n, indent = entries[key]
+                    raw = lines[n].split(':', 1)[1]
+                    matches = list(variable.finditer(raw))
+                    if len(matches) == 1:
+                        item.update(variable=matches[0][1], respaldo=matches[0][2] is not None)
+                    # El lector escalar elimina respaldos antes de devolver el valor.
+                    value = _yaml_valor(lines, n, indent)
+                    if isinstance(value, str) and re.search(r'(?i)[a-z][a-z0-9+.-]*://[^/\s]*@', value):
+                        item['oculto'] = True
+                    if (not item['oculto'] and not matches and isinstance(value, str)
+                            and '${' not in value and not value.startswith(('|', '>', '{', '[', '&', '*', '!'))):
+                        item['valor'] = value
+                values[key] = item
+            result['archivos'].append(dict(archivo=str(file.relative_to(raiz)), documento=number,
+                                           activacion=activation, claves=values))
+    return result
+
+
+def cmd_config(raiz, argv_rest):
+    if len(argv_rest) not in (3, 5) or argv_rest[1] != '--claves' or (
+            len(argv_rest) == 5 and argv_rest[3] != '--perfil'):
+        print('Uso: servicios.py config <servicio> --claves k1,k2 [--perfil p]', file=sys.stderr)
+        return 2
+    try:
+        result = configuracion_servicio(raiz, argv_rest[0], argv_rest[2].split(','),
+                                         argv_rest[4] if len(argv_rest) == 5 else None)
+    except (ValueError, OSError, UnicodeError):
+        print('ERROR: configuración no determinable; revisa servicio, claves y formato público.', file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
 
 
 def rutas_yaml_servicio(raiz, servicio, rutas):
@@ -1470,7 +1568,8 @@ def _nombres_entorno(servicio, nombre, base, cp, data, env, cfg, gateway, con_ba
     node = cfg.get('gateway_nodo_puerto') if gateway else (cfg.get('nodo_puerto_base', 0) + puerto - 8080 if puerto is not None and cfg.get('nodo_puerto_base') is not None else None)
     red = {'puerto': puerto, 'node_port': node, 'health_path': '/actuator/health' if gateway else (cp.rstrip('/') + '/actuator/health' if cp is not None else None)}
     ruta = None if gateway else {'id': base + '-service-route', 'uri': 'lb://' + pref + '-service',
-        'path': cp.rstrip('/') + '/**' if cp is not None else None, 'x_gateway': 'api-' + pref}
+        'path': cp.rstrip('/') + '/**' if cp is not None else None, 'x_gateway': 'api-' + pref,
+        'uri_java': '"lb://' + base + '-" + properties.sufijo() + SUFIJO_SERVICIO'}
     if not despliega:
         files = {k: v if k in ('jenkinsfile','dockerfile') else None for k,v in files.items()}
         rec = {k: v if k == 'imagen' else None for k,v in rec.items()}
@@ -1887,12 +1986,13 @@ def main(argv):
             return 1
     rest = argv[1:]
     commands = {
+        'config': lambda r, a: cmd_config(r, a),
         'listar': lambda r, _: cmd_listar(r),
         'siguiente-puerto': lambda r, _: cmd_siguiente_puerto(r),
         'variables': lambda r, _: cmd_variables(r),
         'variables-json': lambda r, _: cmd_variables_json(r),
         'entornos': lambda r, _: cmd_entornos(r),
-        'validar-entornos': lambda r, _: cmd_validar_entornos(r),
+        'validar-entornos': lambda r, a: cmd_validar_entornos(r, a),
         'entradas-jenkins': lambda r, _: cmd_entradas_jenkins(r),
         'validar-jenkins': lambda r, a: cmd_validar_jenkins(r, a),
         'validar-gateway': lambda r, a: cmd_validar_gateway(r, a),
@@ -1905,7 +2005,7 @@ def main(argv):
     if cmd not in commands:
         print(__doc__)
         return 2
-    con_args = ('validar-jenkins', 'validar-gateway', 'perfiles', 'rutas-yaml')
+    con_args = ('config', 'validar-entornos', 'validar-jenkins', 'validar-gateway', 'perfiles', 'rutas-yaml')
 # si devops.infraestructura=jenkins-kubernetes
     con_args = con_args + ('comprobar-secreto',)
 # fin

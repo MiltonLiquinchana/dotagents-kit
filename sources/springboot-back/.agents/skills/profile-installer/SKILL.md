@@ -8,7 +8,11 @@ description: Añade perfiles mínimos, invitaciones y webhooks verificados al es
 
 ## Entrada
 
-`OUT_DIR`, plan aprobado y contrato de base con nombres físicos y procedimientos. Si no hay contrato, exige que el plan apruebe explícitamente los nombres recomendados y ese supuesto. No lee otro proyecto. Solo propone los archivos enumerados en el plan en OUT_DIR/propuesta y code-changes.md; no modifica código de producción.
+En instalación completa: `OUT_DIR`, plan aprobado y contrato de base con nombres físicos y procedimientos. Si no hay contrato, exige que el plan apruebe explícitamente los nombres recomendados y ese supuesto. No lee otro proyecto. Solo propone los archivos enumerados en el plan en OUT_DIR/propuesta y code-changes.md; no modifica código de producción.
+
+<!-- si devops.infraestructura=jenkins-kubernetes -->
+En modo `propuesta-devops`, recibe OUT_DIR y el plan aprobado de un servicio existente identificado por entorno; no requiere contrato de instalación de lógica. Prepara únicamente `secret-clerk.template.yaml` y `env-clerk.template.yaml` en OUT_DIR/propuesta y profiles-report.md, sin código, dependencias, controladores ni fragmentos application-clerk. Usa los nombres de variables aprobados; todos los campos de base y Clerk quedan vacíos. Omite la implementación completa que sigue y pasa solo a las propuestas DevOps por entorno.
+<!-- fin -->
 
 ## Implementación
 
@@ -23,7 +27,7 @@ La invitación es a la aplicación. El webhook user.created lee data.public_meta
 <!-- fin -->
 
 <!-- si devops.infraestructura=jenkins-kubernetes -->
-Para un servicio nuevo, prepara exclusivamente en OUT_DIR/propuesta el contenido de los assets k8s con campos de base y Clerk vacíos y el fragmento env-clerk. No escribe artefactos DevOps en el proyecto. No lee account ni secretos existentes, no modifica los assets DevOps comunes ni extiende otros servicios. No ejecuta kubectl. Si la política de siembra vigente no admite esta plantilla, devuelve bloqueado; no eludas sus límites con otra fase.
+Para un servicio nuevo o uno existente identificado en un plan con modo propuesta-devops, prepara exclusivamente en OUT_DIR/propuesta el contenido de los assets k8s con campos de base y Clerk vacíos y el fragmento env-clerk. No escribe artefactos DevOps en el proyecto. No lee account ni secretos existentes, no modifica los assets DevOps comunes ni extiende otros servicios. No ejecuta kubectl. Si la política de siembra vigente no admite esta plantilla, devuelve bloqueado; no eludas sus límites con otra fase.
 <!-- fin -->
 
 ## Salida
@@ -34,5 +38,7 @@ Para un servicio nuevo, prepara exclusivamente en OUT_DIR/propuesta el contenido
 
 Marcadores de las plantillas Clerk: `__BASE__` = `base` de `servicios.py nombres <servicio>`; si el servicio aún no existe, usa la base aprobada en el plan, `rootProject.name` sin un `-service` final. `__ENTORNO__` es el sufijo de la entrada de `devops.entornos`, `__ENTORNO_MAYUS__` su mayúscula y `__CARPETA_ENTORNO__` el nombre de esa entrada.
 
-Solo para entradas de `devops.entornos` con `desplegar: true`, prepara en OUT_DIR/propuesta/<carpeta>/ la plantilla de Secret vacío y su fragmento env con las variables de base del sufijo y los nombres de Clerk del contrato. Registra carpeta, sufijo, tipo_servicio, servicio, plantilla_secret y fragmento_env. Usa `assets/application-clerk-entorno.fragment.yaml` para proponer el documento público k8s de cada `application-<sufijo>.yaml` que corresponda a un destino desplegable, con su issuer; el issuer global sigue valiendo en local. Estas propuestas no escriben en account/ ni leen ningún Secret existente. El usuario completa las claves y aplica los archivos.
+Solo para entradas de `devops.entornos` con `desplegar: true`, prepara en OUT_DIR/propuesta/<carpeta>/ la plantilla de Secret vacío y su fragmento env con las variables de base del sufijo y los nombres de Clerk del contrato. Registra carpeta, sufijo, tipo_servicio, servicio, plantilla_secret y fragmento_env. Solo en instalación completa, usa `assets/application-clerk-entorno.fragment.yaml` para proponer el documento público k8s de cada `application-<sufijo>.yaml` que corresponda a un destino desplegable, con su issuer; el issuer global sigue valiendo en local. Estas propuestas no escriben en account/ ni leen ningún Secret existente. El usuario completa las claves y aplica los archivos.
 <!-- fin -->
+
+Marcador de respuestas: `__CODIGO[<texto>]__` se sustituye por `, <texto>` con campo_codigo nombrado y por vacío con null. No es una marca de filtrado. Comprueba que no quede ningún `__CODIGO[...]__` pendiente en las propuestas.
