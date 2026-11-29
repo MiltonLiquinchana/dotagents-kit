@@ -778,7 +778,7 @@ def es_oficial(catalog, tech, url):
 ALIAS_TECNOLOGIA = {
     'jdk': ['Java', 'Java SE', 'OpenJDK', 'Java Platform, Standard Edition', 'Oracle JDK'],
     'lombok': ['Project Lombok'],
-    'spring-cloud': ['Spring Cloud Release'],
+    'spring-cloud': ['Spring Cloud Release', 'Spring Cloud Dependencies', 'spring-cloud-dependencies'],
     'spring-cloud-kubernetes': ['DiscoveryClient for Kubernetes'],
     'spring-cloud-gateway': [
         'Spring Cloud Gateway Server WebFlux',
@@ -809,7 +809,7 @@ def normalizar_nombre_detectado(name):
     name = re.sub(r'(?<!\w)@\w+', '', name)
     name = _quitar_sufijo_version(name).strip()
     suffixes = ('Release Train', 'Train', 'Language', 'Discovery Client',
-                'Reference', 'Reference Documentation', 'Documentation')
+                'Reference', 'Reference Documentation', 'Documentation', 'Updates')
     # Hasta dos sufijos de la lista cerrada («… Train Reference Documentation»).
     for _ in range(2):
         for suffix in sorted(suffixes, key=len, reverse=True):
