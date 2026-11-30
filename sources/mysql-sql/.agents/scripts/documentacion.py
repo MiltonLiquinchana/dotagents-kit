@@ -836,23 +836,33 @@ def tecnologia_compatible(name, meta, catalog):
 
 
 def nombre_de_otra_tecnologia(name, meta, catalog):
+    """Solo se llama con la correspondencia confirmada por el usuario.
+
+    Cuenta como otra tecnología un nombre igual a su etiqueta o que empieza por ella. Excepción:
+    la tecnología madre, cuya etiqueta abre la de la propia («Spring Boot» para «Spring Boot
+    DevTools»), vale sola o seguida de palabras que contienen en orden las letras del resto del
+    nombre propio («Developer Tools» ⊇ «devtools», pero no «Build» para «Kubernetes»). Una
+    palabra ajena en medio («gRPC-Java») no cuenta."""
     base = _quitar_sufijo_version(name).strip()
-    normalize = lambda value: re.sub(r'[^a-z0-9]', '', value.casefold())
     words = re.findall(r'[a-z0-9]+', base.casefold())
     own = [re.findall(r'[a-z0-9]+', _quitar_sufijo_version(label).casefold()) for label in nombres_tecnologia(meta, catalog)]
+
+    def contiene_en_orden(needle, haystack):
+        letters = iter(haystack)
+        return all(char in letters for char in needle)
+
     for tech in catalog['tecnologias']:
         if tech == meta['tecnologia']:
             continue
         for label in nombres_tecnologia({'tecnologia': tech}, catalog):
             parts = re.findall(r'[a-z0-9]+', _quitar_sufijo_version(label).casefold())
-            # Solo se llama con la correspondencia confirmada por el usuario: la tecnología madre
-            # cuyo nombre abre el de la propia no la distingue («Spring Boot» para «Spring Boot DevTools»).
-            if any(o[:len(parts)] == parts and len(o) > len(parts) for o in own):
+            if not parts or words[:len(parts)] != parts:
                 continue
-            if normalize(base) == normalize(label):
-                return True
-            if parts and any(words[i:i + len(parts)] == parts for i in range(len(words) - len(parts) + 1)):
-                return True
+            rest = ''.join(words[len(parts):])
+            madre = [''.join(o[len(parts):]) for o in own if o[:len(parts)] == parts and len(o) > len(parts)]
+            if madre and (not rest or any(contiene_en_orden(o, rest) for o in madre)):
+                continue
+            return True
     return False
 
 
