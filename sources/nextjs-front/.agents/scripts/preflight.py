@@ -330,11 +330,12 @@ class Preflight:
                 return self.corta('REPOSITORIO')
             if dirty: self.add('ARBOL_SUCIO', 'El working tree no está limpio:\n' + dirty)
         else:
-            rc, result = self.output(self.python('comparar-plan.py', str(Path(self.plan).resolve())))
+            estados = self.comparador.estados_del_arbol()
+            # Árbol limpio: el plan ya está en el commit del usuario (se comparó antes); no hay nada que comparar.
+            rc, result = self.output(self.python('comparar-plan.py', str(Path(self.plan).resolve()))) if estados else (0, '')
             if result: print(result)
             if rc:
                 self.add('PLANTILLA', 'El comparador del plan falló; no se eximen cambios.\n' + result)
-            estados = self.comparador.estados_del_arbol()
             ajenos = [row for row in estados if rc or
                       any(ruta not in self.rutas_plan for ruta in (row['ruta'], row['origen']) if ruta)]
             if ajenos:
