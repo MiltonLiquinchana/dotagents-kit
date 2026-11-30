@@ -828,13 +828,18 @@ def tecnologia_compatible(name, meta, catalog):
     normalize = lambda value: re.sub(r'[^a-z0-9]', '', value.casefold())
     base = normalizar_nombre_detectado(name)
     allowed = {normalize(nombre) for nombre in nombres_tecnologia(meta, catalog)}
-    return normalize(base) in allowed
+    candidates = [base]
+    # Id de plugin con grupo inverso («io.spring.dependency-management» → «dependency-management»).
+    if re.fullmatch(r'[a-z][a-z0-9]*(\.[a-z0-9][a-z0-9-]*)+', base):
+        candidates.append(base.rsplit('.', 1)[1])
+    return any(normalize(candidate) in allowed for candidate in candidates)
 
 
 def nombre_de_otra_tecnologia(name, meta, catalog):
     base = _quitar_sufijo_version(name).strip()
     normalize = lambda value: re.sub(r'[^a-z0-9]', '', value.casefold())
     words = re.findall(r'[a-z0-9]+', base.casefold())
+    own = [re.findall(r'[a-z0-9]+', _quitar_sufijo_version(label).casefold()) for label in nombres_tecnologia(meta, catalog)]
     for tech in catalog['tecnologias']:
         if tech == meta['tecnologia']:
             continue
@@ -842,6 +847,9 @@ def nombre_de_otra_tecnologia(name, meta, catalog):
             if normalize(base) == normalize(label):
                 return True
             parts = re.findall(r'[a-z0-9]+', _quitar_sufijo_version(label).casefold())
+            # Un nombre contenido en el de la propia tecnología no la distingue («Spring Boot» en «Spring Boot DevTools»).
+            if any(o[:len(parts)] == parts and len(o) > len(parts) for o in own):
+                continue
             if parts and any(words[i:i + len(parts)] == parts for i in range(len(words) - len(parts) + 1)):
                 return True
     return False
