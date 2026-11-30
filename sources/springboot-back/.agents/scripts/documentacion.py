@@ -844,12 +844,13 @@ def nombre_de_otra_tecnologia(name, meta, catalog):
         if tech == meta['tecnologia']:
             continue
         for label in nombres_tecnologia({'tecnologia': tech}, catalog):
-            if normalize(base) == normalize(label):
-                return True
             parts = re.findall(r'[a-z0-9]+', _quitar_sufijo_version(label).casefold())
-            # Un nombre contenido en el de la propia tecnología no la distingue («Spring Boot» en «Spring Boot DevTools»).
+            # Solo se llama con la correspondencia confirmada por el usuario: la tecnología madre
+            # cuyo nombre abre el de la propia no la distingue («Spring Boot» para «Spring Boot DevTools»).
             if any(o[:len(parts)] == parts and len(o) > len(parts) for o in own):
                 continue
+            if normalize(base) == normalize(label):
+                return True
             if parts and any(words[i:i + len(parts)] == parts for i in range(len(words) - len(parts) + 1)):
                 return True
     return False
