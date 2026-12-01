@@ -71,10 +71,10 @@ spec:
           resources:
             requests:
               memory: "__MEMORIA_PETICION__"    # Reserva garantizada de memoria RAM
-              cpu: "__CPU_PETICION__"        # Equivalente a 0.25 CPU Core reservado
+              cpu: "__CPU_PETICION__"        # CPU reservada (unidad m: 1000m = 1 core)
             limits:
               memory: "__MEMORIA_LIMITE__"    # Límite máximo de memoria RAM
-              cpu: "__CPU_LIMITE__"        # Equivalente a 0.5 CPU Core máximo asignado
+              cpu: "__CPU_LIMITE__"        # CPU máxima (unidad m: 1000m = 1 core)
 
           ports:
             - containerPort: __PUERTO__

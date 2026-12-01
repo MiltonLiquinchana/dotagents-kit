@@ -2,7 +2,7 @@
 """servicios.py — consulta el disco: servicios del repositorio, puertos y variables de entorno.
 
 Uso (desde la raíz del repositorio del proyecto):
-    python3 -I -B .agents/scripts/servicios.py config <servicio> --claves k1,k2 [--perfil p]  # JSON seguro por documento
+    python3 -I -B .agents/scripts/servicios.py config <servicio> (--claves k1,k2 | --listar-claves) [--perfil p]  # JSON seguro por documento
     python3 -I -B .agents/scripts/servicios.py escribir-jdk-ruta <servicio>...  # solo la línea JDK aprobada
     python3 -I -B .agents/scripts/servicios.py nombres [servicio] [--entorno CARPETA]  # identidad y nombres, JSON
     python3 -I -B .agents/scripts/servicios.py listar            # servicios con group, puertos, context-path y nodePort
@@ -497,7 +497,7 @@ def cmd_validar_entornos(raiz, argv_rest=None):
                 error(carpeta + '/' + servicio + ': nombre final de recurso excede 63 caracteres', [servicio])
             valores_puerto = puertos_resueltos(raiz, servicio, cfg['sufijo'])
             if not valores_puerto:
-                error(carpeta + '/' + servicio + ': puerto no resoluble del perfil ni del base; declara server.port en el application.yaml del servicio mediante un plan aprobado (.agents/workflows/incorporate-service.md)', [servicio])
+                error(carpeta + '/' + servicio + ': puerto no resoluble del perfil ni del base; declara server.port en el application.yaml o application.properties del servicio mediante un plan aprobado (.agents/workflows/incorporate-service.md)', [servicio])
                 continue
             if len(valores_puerto) > 1:
                 error(carpeta + '/' + servicio + ': varios puertos distintos en la configuración (' + ', '.join(str(p) for p in valores_puerto) + '); deja un único server.port efectivo para el perfil o el base.', [servicio])
@@ -1186,9 +1186,64 @@ def _yaml_valor(lines, n, indent):
     return scalar(raw)
 
 
-def configuracion_servicio(raiz, servicio, claves, perfil=None):
-    if servicio not in servicios(raiz) or not claves or any(
-            not re.fullmatch(r'[A-Za-z_][\w.-]*', key) for key in claves):
+RE_CLAVE_CONFIG = re.compile(r'[A-Za-z_][\w.-]*(?:\[\d+\])*(?:\.[\w.-]+(?:\[\d+\])*)*')
+
+
+def _properties_continua(linea):
+    return (len(linea) - len(linea.rstrip('\\'))) % 2 == 1
+
+
+def _properties_documentos(texto):
+    """Separa documentos y directivas de un .properties, sin interpretar valores."""
+    documentos = [[]]
+    lineas = texto.splitlines()
+    i = 0
+    while i < len(lineas):
+        linea = lineas[i]
+        if linea in ('#---', '!---'):
+            documentos.append([])
+            i += 1
+            continue
+        if not linea.strip():
+            i += 1
+            continue
+        if linea.lstrip()[0] in ('#', '!'):
+            i += 1  # El comentario se descarta y nunca continúa.
+            continue
+        fisicas = [linea]
+        while _properties_continua(fisicas[-1]) and i + 1 < len(lineas):
+            i += 1
+            fisicas.append(lineas[i])
+        documentos[-1].append(fisicas)
+        i += 1
+    return documentos
+
+
+def _properties_clave(fisicas):
+    """Clave, valor y continuación de una directiva; ValueError si no es determinable."""
+    linea = fisicas[0]
+    corte, i = None, 0
+    while i < len(linea):
+        if linea[i] == '\\':
+            i += 2
+            continue
+        if linea[i] in '=:':
+            corte = i
+            break
+        i += 1
+    if corte is None:
+        raise ValueError('clave sin separador determinable')
+    clave = linea[:corte].strip()
+    if '\\' in linea[:corte] or not RE_CLAVE_CONFIG.fullmatch(clave):
+        raise ValueError('clave no determinable')
+    if _properties_continua(linea):
+        return clave, None, True
+    return clave, linea[corte + 1:].strip(), False
+
+
+def configuracion_servicio(raiz, servicio, claves=None, perfil=None, listar=False):
+    if (servicio not in servicios(raiz) or (not listar and not claves)
+            or any(not RE_CLAVE_CONFIG.fullmatch(key) for key in (claves or []))):
         raise ValueError('servicio o claves no válidos')
     if perfil is not None and not re.fullmatch(r'[\w-]+', perfil):
         raise ValueError('perfil no válido')
@@ -1199,12 +1254,48 @@ def configuracion_servicio(raiz, servicio, claves, perfil=None):
     protected = re.compile(r'password|passwd|username|secret|token|key|credential|private', re.I)
     variable = re.compile(r'\$\{([A-Za-z_][A-Za-z0-9_]*)(:)?[^}]*\}')
     for file in sorted(resources.iterdir()):
-        if not re.fullmatch(r'application(?:-[\w-]+)?\.(?:yaml|yml)', file.name):
+        if not re.fullmatch(r'application(?:-[\w-]+)?\.(?:yaml|yml|properties)', file.name):
             continue
         if perfil is not None and file.stem not in ('application', 'application-' + perfil):
             continue
         if not file.resolve().is_relative_to(resources.resolve()):
             raise ValueError('archivo fuera del servicio')
+        archivo = str(file.relative_to(raiz))
+        if file.suffix == '.properties':
+            documents = _properties_documentos(file.read_text(encoding='utf-8'))
+            if len(documents) > 1 and not documents[0]:
+                documents = documents[1:]
+            for number, directivas in enumerate(documents, 1):
+                entries = {}
+                for fisicas in directivas:
+                    key, raw, continuada = _properties_clave(fisicas)
+                    if key in entries:
+                        raise ValueError('clave duplicada')
+                    entries[key] = (raw, continuada)
+                activation = entries.get('spring.config.activate.on-profile', (None, False))[0]
+                if perfil is not None and activation and activation not in (perfil, 'k8s'):
+                    continue
+                if listar:
+                    result['archivos'].append(dict(archivo=archivo, documento=number,
+                                                   activacion=activation, claves=list(entries)))
+                    continue
+                values = {}
+                for key in claves:
+                    raw, continuada = entries.get(key, (None, False))
+                    item = dict(presente=key in entries, valor=None, variable=None, respaldo=None,
+                                oculto=file.stem == 'application-feature' or bool(protected.search(key)))
+                    if key in entries and not continuada:
+                        matches = list(variable.finditer(raw))
+                        if len(matches) == 1:
+                            item.update(variable=matches[0][1], respaldo=matches[0][2] is not None)
+                        if re.search(r'(?i)[a-z][a-z0-9+.-]*://[^/\s]*@', raw):
+                            item['oculto'] = True
+                        if not item['oculto'] and '${' not in raw:
+                            item['valor'] = raw
+                    values[key] = item
+                result['archivos'].append(dict(archivo=archivo, documento=number,
+                                               activacion=activation, claves=values))
+            continue
         documents = re.split(r'(?m)^---[ \t]*(?:#.*)?$', file.read_text(encoding='utf-8'))
         if len(documents) > 1 and not any(line.strip() and not line.lstrip().startswith('#') for line in documents[0].splitlines()):
             documents = documents[1:]
@@ -1221,6 +1312,14 @@ def configuracion_servicio(raiz, servicio, claves, perfil=None):
                 if not isinstance(activation, str):
                     raise ValueError('activación no escalar')
             if perfil is not None and activation and activation not in (perfil, 'k8s'):
+                continue
+            if listar:
+                hojas = [key for key in entries
+                         if not any(other.startswith(key + '.') for other in entries)]
+                if any(not RE_CLAVE_CONFIG.fullmatch(key) for key in hojas):
+                    raise ValueError('clave no determinable')
+                result['archivos'].append(dict(archivo=archivo, documento=number,
+                                               activacion=activation, claves=hojas))
                 continue
             values = {}
             for key in claves:
@@ -1240,19 +1339,29 @@ def configuracion_servicio(raiz, servicio, claves, perfil=None):
                             and '${' not in value and not value.startswith(('|', '>', '{', '[', '&', '*', '!'))):
                         item['valor'] = value
                 values[key] = item
-            result['archivos'].append(dict(archivo=str(file.relative_to(raiz)), documento=number,
+            result['archivos'].append(dict(archivo=archivo, documento=number,
                                            activacion=activation, claves=values))
     return result
 
 
 def cmd_config(raiz, argv_rest):
-    if len(argv_rest) not in (3, 5) or argv_rest[1] != '--claves' or (
-            len(argv_rest) == 5 and argv_rest[3] != '--perfil'):
-        print('Uso: servicios.py config <servicio> --claves k1,k2 [--perfil p]', file=sys.stderr)
+    listar = '--listar-claves' in argv_rest
+    if listar:
+        valido = len(argv_rest) in (2, 4) and argv_rest[1] == '--listar-claves' and (
+            len(argv_rest) == 2 or argv_rest[2] == '--perfil')
+    else:
+        valido = len(argv_rest) in (3, 5) and argv_rest[1] == '--claves' and (
+            len(argv_rest) == 3 or argv_rest[3] == '--perfil')
+    if not valido:
+        print('Uso: servicios.py config <servicio> (--claves k1,k2 | --listar-claves) [--perfil p]', file=sys.stderr)
         return 2
     try:
-        result = configuracion_servicio(raiz, argv_rest[0], argv_rest[2].split(','),
-                                         argv_rest[4] if len(argv_rest) == 5 else None)
+        if listar:
+            result = configuracion_servicio(raiz, argv_rest[0], listar=True,
+                                            perfil=argv_rest[3] if len(argv_rest) == 4 else None)
+        else:
+            result = configuracion_servicio(raiz, argv_rest[0], argv_rest[2].split(','),
+                                            argv_rest[4] if len(argv_rest) == 5 else None)
     except (ValueError, OSError, UnicodeError):
         print('ERROR: configuración no determinable; revisa servicio, claves y formato público.', file=sys.stderr)
         return 1

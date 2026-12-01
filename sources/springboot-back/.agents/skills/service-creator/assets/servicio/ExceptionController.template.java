@@ -2,13 +2,18 @@ package __PAQUETE__.configuration;
 
 import __PAQUETE__.configuration.customexception.CustomConflictException;
 import __PAQUETE__.configuration.customexception.CustomNotFoundException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 // si backend.lombok=true
 import lombok.extern.slf4j.Slf4j;
 // fin
@@ -30,12 +35,15 @@ import java.util.stream.Collectors;
  * en la respuesta. Si hay campo de código: NO_ENCONTRADO (404), CONFLICTO (409),
  * DATOS_INVALIDOS (400) y ERROR_INTERNO (500); las excepciones de negocio admiten
  * un código propio. Con campo_codigo null no se publica ese campo.
+ * Las excepciones que Spring resuelve con su propio estado (400, 404, 405, 406, 415…)
+ * conservan ese estado y sus cabeceras (por ejemplo `Allow` en un 405); solo se sustituye
+ * el cuerpo por el contrato de error de la API.
  */
 // si backend.lombok=true
 @Slf4j
 // fin
 @RestControllerAdvice
-public class ExceptionController {
+public class ExceptionController extends ResponseEntityExceptionHandler {
 // si backend.lombok=false
     private static final Logger log = LoggerFactory.getLogger(ExceptionController.class);
 // fin
@@ -87,23 +95,21 @@ public class ExceptionController {
     /**
      * Maneja cuerpos JSON inválidos y campos de fecha con formato incorrecto (400).
      */
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ExceptionResponse> handleHttpMessageNotReadable(
-            HttpMessageNotReadableException ex,
-            WebRequest request) {
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(
+            HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         log.warn("Request JSON inválido: {}", ex.getMessage());
         ExceptionResponse exceptionResponse = new ExceptionResponse(
                 "La petición no es un JSON válido o un campo de fecha no cumple el formato esperado"__CODIGO["DATOS_INVALIDOS"]__);
-        return new ResponseEntity<>(exceptionResponse, HttpStatus.BAD_REQUEST);
+        return handleExceptionInternal(ex, exceptionResponse, headers, HttpStatus.BAD_REQUEST, request);
     }
 
     /**
      * Convierte los errores de validación del request en una respuesta 400 uniforme.
      */
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ExceptionResponse> handleMethodArgumentNotValid(
-            MethodArgumentNotValidException ex,
-            WebRequest request) {
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         log.error("Error de validación: ", ex);
         String messages = ex.getBindingResult()
                 .getFieldErrors()
@@ -113,6 +119,49 @@ public class ExceptionController {
                         "Error de validación"))
                 .collect(Collectors.joining(", "));
         ExceptionResponse exceptionResponse = new ExceptionResponse(messages__CODIGO["DATOS_INVALIDOS"]__);
-        return new ResponseEntity<>(exceptionResponse, HttpStatus.BAD_REQUEST);
+        return handleExceptionInternal(ex, exceptionResponse, headers, HttpStatus.BAD_REQUEST, request);
+    }
+
+    /**
+     * Sustituye el cuerpo de los errores que Spring resuelve con su propio estado por el
+     * contrato de error de la API, conservando el estado y las cabeceras originales
+     * (por ejemplo `Allow` en un 405).
+     */
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception ex, Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
+        if (body instanceof ExceptionResponse) {
+            return super.handleExceptionInternal(ex, body, headers, statusCode, request);
+        }
+        if (statusCode.is5xxServerError()) {
+            log.error("Error interno resuelto por Spring: ", ex);
+        } else {
+            log.warn("Petición rechazada ({}): {}", statusCode.value(), ex.getMessage());
+        }
+        String detail = null;
+        if (body instanceof ProblemDetail pd) {
+            detail = pd.getDetail();
+        } else if (ex instanceof ErrorResponse er) {
+            detail = er.getBody().getDetail();
+        }
+        if (detail == null || detail.isBlank()) {
+            HttpStatus status = HttpStatus.resolve(statusCode.value());
+            detail = status != null ? status.getReasonPhrase() : "Error en la petición";
+        }
+        ExceptionResponse nuevoCuerpo = new ExceptionResponse(detail__CODIGO[codigoPorEstado(statusCode)]__);
+        return super.handleExceptionInternal(ex, nuevoCuerpo, headers, statusCode, request);
+    }
+
+    /**
+     * Código del contrato de error para un estado resuelto por Spring.
+     */
+    protected static String codigoPorEstado(HttpStatusCode statusCode) {
+        if (statusCode.value() == 404) {
+            return "NO_ENCONTRADO";
+        }
+        if (statusCode.is4xxClientError()) {
+            return "DATOS_INVALIDOS";
+        }
+        return "ERROR_INTERNO";
     }
 }

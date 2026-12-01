@@ -50,7 +50,7 @@ Relee tu salida antes de responder: el `estado` que anuncias es el del frontmatt
 Al volver, el orquestador comprueba que el archivo existe y valida su cabecera (`estado`, `entradas_leidas`). El subagente declara qué ficheros de entrada leyó completos; si no leyó alguno, lo indica y la fase no acepta una salida que afirme lo contrario. En un reintento comprueba además que se usó `feedback.md`.
 El estado lo da el **frontmatter del artefacto escrito**, no el mensaje final del subagente. Si el mensaje final y el frontmatter no coinciden, el orquestador relee el artefacto: si está completo y es válido, sigue con el estado del frontmatter y lo anota en el manifest; si no, para e informa al usuario.
 Al validar una fase, el orquestador **cierra su subagente** para que no quede activo consumiendo contexto: en Codex, `close_agent` (o `interrupt_agent` si sigue ejecutando). Antes del `git commit`, comprueba que no queda ningún subagente activo: en Codex, `list_agents`.
-En `manifest.md` anota `ejecución: subagente (modelo: <nombre>)` para cada fase; si no se puede elegir, anota `ejecución: subagente (modelo: heredado)`.
+En `manifest.md`, cada fase deja `ejecución:` antes de validarla, con uno de estos tres valores: `subagente (modelo: <nombre>)`, si el orquestador eligió el modelo; `subagente (modelo: heredado)`, si la herramienta no permite elegir; o `misma sesión`, solo según «## Sin subagentes (último recurso)». No anotes subagente si no lo lanzaste. Una fase sin `ejecución:` no se valida.
 
 ## Sin subagentes (último recurso)
 

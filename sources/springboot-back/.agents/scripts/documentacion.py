@@ -347,7 +347,7 @@ def exigir_huella(lote, confirmed, huella):
 
 
 def huella_distinta():
-    block('HUELLA', 'La huella no coincide con la vista previa aprobada; no se ha escrito nada. El inventario, el registro o una resolución BOM han cambiado. Repite la vista previa y pide aprobación de su resumen.')
+    block('HUELLA', 'La huella no coincide con la vista previa aprobada; no se ha escrito nada. El inventario, una resolución BOM, la documentación de la versión o el resultado del lote han cambiado. Repite la vista previa y pide aprobación de su resumen.')
 
 
 def seleccionar_servicios(inventory, service, servicios, todos):
@@ -1890,14 +1890,15 @@ class Registro:
 
     def salida_operacion(self, orden, tech, data, proposed, rows, *, inventory, usages,
                          compatibility, version_value=None, omitidos=None, bom_hashes=None,
-                         confirmed=False, huella=None, diff_completo=False):
+                         documentacion=None, confirmed=False, huella=None, diff_completo=False):
         omitted = omitidos or []
         names = [r['servicio'] for r in rows]
         stable_rows = sin_fechas(rows)
         fingerprint = hash_canonico({'orden': orden, 'tecnologia': tech,
             'version': version_value if orden == 'asociar' else {r['servicio']: r['version'] for r in rows},
-            'servicios': names, 'resumen': stable_rows, 'sha256_registro': self._huella,
+            'servicios': names, 'resumen': stable_rows,
             'sha256_inventario': hash_canonico(inventory), 'omitidos': omitted,
+            **({'documentacion': documentacion} if orden == 'asociar' else {}),
             **({'resoluciones': bom_hashes} if bom_hashes is not None else {})})
         if confirmed and huella is not None and huella != fingerprint:
             huella_distinta()
@@ -1958,9 +1959,9 @@ class Registro:
             inventory = inventario_local(self.root)
             usages = tecnologias_usadas(inventory, self.catalog, data.get('resoluciones_bom', {}))
             names = seleccionar_servicios(inventory, service, servicios, todos)
+            entry = data['tecnologias'].get(tech, {}).get('versiones', {}).get(expected)
             # Los fallos del notebook son globales, no uno por servicio.
             if lote:
-                entry = data['tecnologias'].get(tech, {}).get('versiones', {}).get(expected)
                 if entry and entry['estado'] == 'retirado':
                     block('DOCUMENTACION_FALTA', 'El notebook está retirado; prepara y carga de nuevo.')
                 if not entry or entry['estado'] != 'activo' or not any(s['valida'] for s in entry['fuentes']):
@@ -1999,7 +2000,8 @@ class Registro:
             fallos_lote(failures)
             return self.salida_operacion('asociar', tech, data, proposed, rows, inventory=inventory,
                 usages=usages, compatibility=compatibility if not lote else {}, version_value=expected,
-                omitidos=omitted, confirmed=confirmed, huella=huella, diff_completo=diff_completo)
+                omitidos=omitted, documentacion=hash_canonico(sin_fechas(entry)) if entry is not None else None,
+                confirmed=confirmed, huella=huella, diff_completo=diff_completo)
 
     def resolve(self, service, tech, supplied):
         data = self.read()
