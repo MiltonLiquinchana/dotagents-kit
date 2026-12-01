@@ -16,6 +16,19 @@ En otras herramientas (VS Code, Antigravity…) usa la equivalente si existe. No
 
 En Codex, `fork_turns: "none"` arranca el subagente sin heredar el historial del orquestador, que es justo lo que esta referencia exige. El valor por defecto (`fork_turns: all`) hereda la conversación entera, **incluidas las credenciales que el usuario haya escrito en ella**: no lo uses.
 
+## Modelo del subagente
+
+El orquestador elige el modelo de cada subagente entre los que ofrece su herramienta. El kit no fija nombres de modelos ni pide al usuario un mapa en stack.yaml. Si la herramienta no permite elegir modelo, se usa el heredado y se registra así.
+
+Usa el más capaz para análisis de contexto, arquitectura y plan, revisión de código, diagnóstico —incluida la ejecución de pruebas que diagnostica fallos—, DevOps y cualquier fase con acceso a configuración, credenciales o devops/. Un modelo menor solo se admite cuando la fase no tiene ese acceso, no diagnostica y su salida la comprueba después un script o el orquestador, como una escritura desde plantilla con todos sus datos ya resueltos. Ante la duda, usa el más capaz. Un modelo menor obedece peor las reglas; la lectura indebida que motivó esta regla ocurrió en análisis.
+
+La tabla orienta por acceso real de la fase y de todas sus entradas, incluido el diff. Casi todas las fases consultan configuración, por lo que el modelo menor tendrá poco uso. Se valida la coherencia de esta elección, no un ahorro por modelos; el ahorro medible corresponde a los lotes y las salidas resumidas.
+
+| Modelo | Fases y condición |
+|---|---|
+| Más capaz | `context-analyzer`; `frontend-architect`, `api-integration-architect`, `ux-designer`; `frontend-developer`; `code-reviewer`; `test-engineer`; `file-writer` con tipos/build y diagnóstico; `tech-writer` con revisión o acceso a configuración. |
+| Menor, solo bajo todas las condiciones | `knowledge-writer` al persistir notas de contexto ya generado, sin configuración en entradas/código y con salida comprobada por el orquestador. Análisis nuevo o configuración en el diff exige el más capaz. |
+
 ## Mensaje fijo para el subagente
 
 El orquestador rellena los marcadores antes de lanzar la fase:
@@ -27,6 +40,7 @@ Eres la fase <paso> de un workflow. Trabaja solo con lo que se indica aquí.
 3. Escribe tu salida en <OUT_DIR>/<artefacto>, con la cabecera que pide la skill.
 4. No leas otros archivos de RUN_DIR ni escribas archivos del proyecto, salvo que tu skill lo pida.
 5. No lances subagentes ni delegues en otra IA: haz tú todo el trabajo de la fase.
+6. No leas enteros los scripts del kit (`preflight.py`, `documentacion.py`…); usa `--help`, la salida de la orden o busca la función concreta que necesitas.
 Al terminar responde solo: "salida: <ruta> · estado: <ok|fallo|bloqueado>".
 Relee tu salida antes de responder: el `estado` que anuncias es el del frontmatter del artefacto escrito.
 ```
@@ -36,7 +50,7 @@ Relee tu salida antes de responder: el `estado` que anuncias es el del frontmatt
 Al volver, el orquestador comprueba que el archivo existe y valida su cabecera (`estado`, `entradas_leidas`). El subagente declara qué ficheros de entrada leyó completos; si no leyó alguno, lo indica y la fase no acepta una salida que afirme lo contrario. En un reintento comprueba además que se usó `feedback.md`. Solo para la fase de revisión, un `review.md` sin la `SKILL.md` de su fase en `entradas_leidas` no cuenta.
 El estado lo da el **frontmatter del artefacto escrito**, no el mensaje final del subagente. Si el mensaje final y el frontmatter no coinciden, el orquestador relee el artefacto: si está completo y es válido, sigue con el estado del frontmatter y lo anota en el manifest; si no, para e informa al usuario.
 Al validar una fase, el orquestador **cierra su subagente** para que no quede activo consumiendo contexto: en Codex, `close_agent` (o `interrupt_agent` si sigue ejecutando). Antes del `git commit`, comprueba que no queda ningún subagente activo: en Codex, `list_agents`.
-En `manifest.md` anota `ejecución: subagente` para cada fase.
+En `manifest.md` anota `ejecución: subagente (modelo: <nombre>)` para cada fase; si no se puede elegir, anota `ejecución: subagente (modelo: heredado)`.
 
 ## Sin subagentes (último recurso)
 

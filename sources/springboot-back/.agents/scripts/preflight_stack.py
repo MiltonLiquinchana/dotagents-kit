@@ -48,9 +48,48 @@ def contexto(p, ctx, params):
     return True
 
 
+def gateway_solo_rutas(p, ctx):
+    gateway = ctx.get('gateway')
+    if not gateway or getattr(p, 'servicios_plan', None) is None:
+        return False
+    paths = [path[len(gateway) + 1:] for path in getattr(p, 'rutas_plan', ()) if path.startswith(gateway + '/')]
+    # Fuera de servicios de la tarea: ENTORNOS_AJENO y PERFILES aviso, no PERFILES_TOCADO.
+    # Compilación, gate y revisión de las rutas permanecen en el workflow.
+    return bool(paths) and all(re.fullmatch(r'src/main/java/(?:[^/]+/)*GatewayConfig\.java', path) for path in paths)
+
+
+def servicios_de_tarea(p, ctx, names):
+    selected = set(names) & set(ctx.get('servicios', []))
+    if gateway_solo_rutas(p, ctx):
+        selected.discard(ctx['gateway'])
+    return sorted(selected)
+
+
+def avisos_versiones(p, text, origin):
+    for line in text.splitlines():
+        service, key = None, None
+        if origin == 'versiones_locales':
+            match = re.match(r'^AVISO: ([\w.-]+)/gradle/wrapper/gradle-wrapper\.properties:', line)
+            if match:
+                service = match[1]
+                key = (origin, 'WRAPPER_NO_COMPARABLE', line.replace(service + '/', '<servicio>/', 1))
+        else:
+            match = re.match(r'^AVISO: ([\w.-]+): (\S+) no_resoluble \((.*)\)$', line)
+            if match:
+                service = match[1]
+                location = match[3]
+                if location.startswith(service + '/'):
+                    location = '<servicio>/' + location[len(service) + 1:]
+                key = (origin, 'NO_RESOLUBLE', 'AVISO: <servicio>: <coordenada> no_resoluble (' + location + ')')
+        if service:
+            p.emitir_aviso('VERSIONES', [line], [service], key, key[2])
+        else:
+            print(line)  # Global o formato desconocido: conservarlo completo.
+
+
 def _touched_services(p, ctx):
     if getattr(p, 'servicios_plan', None) is not None:
-        return sorted(set(p.servicios_plan) & set(ctx.get('servicios', [])))
+        return servicios_de_tarea(p, ctx, p.servicios_plan)
     import subprocess
     def git(*args):
         r = subprocess.run(['git', *args], cwd=p.root, capture_output=True, text=True, errors='replace')
@@ -122,17 +161,17 @@ def estaticos(p, ctx, params):
         for line in lines:
             svc = svc_de_linea(line)
             p.add('JDK' if 'bin/javac' in line else 'VERSIONES', line, svc)
-    elif text: print(text)
+    elif text: avisos_versiones(p, text, 'versiones_locales')
     rc2, text2 = p.output(['node', p.agents / 'scripts/comparar-versiones.mjs'])
     if rc2:
         lines = [line for line in text2.splitlines() if line.startswith('BLOCKED') or line.startswith('AVISO')]
         if not lines: p.add('PLANTILLA', text2 or 'Comprobador de comparación sin diagnóstico.')
         for line in lines:
             if line.startswith('AVISO'):
-                print(line); continue
+                avisos_versiones(p, line, 'versiones_compartidas'); continue
             svc = '*' if 'difiere:' in line and ';' in line else svc_de_linea(line)
             p.add('VERSIONES', line, svc)
-    elif text2: print(text2)
+    elif text2: avisos_versiones(p, text2, 'versiones_compartidas')
 # si devops.infraestructura=jenkins-kubernetes
     detectores = p.registry.cargar_detectores(p.agents)
     try:
@@ -142,7 +181,7 @@ def estaticos(p, ctx, params):
     except (OSError, UnicodeError, ValueError):
         p.add('DEVOPS_VALORES', 'No se pudo comprobar la actualización del pipeline: ruta insegura o archivo ilegible.')
     if 'servicios_plan' in params:
-        selected = sorted(set(params['servicios_plan']) & set(ctx['servicios']))
+        selected = servicios_de_tarea(p, ctx, params['servicios_plan'])
         rc, text = p.output(p.python('servicios.py', 'validar-entornos', '--servicios', ','.join(selected)))
         for line in text.splitlines():
             if line.startswith('aviso:'):

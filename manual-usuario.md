@@ -229,6 +229,8 @@ Revisa qué archivos crea, modifica o borra. Si detecta uno editado a mano, te p
 sobrescribirlo. No fuerces `--si`: también aceptaría esas sobrescrituras. Cuando termine, revisa los
 cambios de Git y vuelve a lanzar el workflow que se había detenido.
 
+Al actualizar un proyecto SQL ya preparado, el preflight puede detenerse con `PREPARACION` porque ahora se exige ignorar `.agents/.cache/`. Repite `bash .agents/scripts/preparar-proyecto.sh`, revisa el cambio y haz el commit de preparación antes de volver a lanzar el workflow.
+
 Regenera tú, o pídeselo expresamente a la IA; recuerda que comprobará las variables en su entorno,
 que puede ser distinto de tu terminal. La generación guiada inicial es la excepción.
 
@@ -246,8 +248,8 @@ Elige construir o promover según lo que deba hacer, o elimina esa entrada.
 
 ## 2. Trabajar con los workflows
 
-Abre una **sesión nueva** de tu IA en la raíz del proyecto: el agente lee `AGENTS.md` al empezar.
-Abre otra sesión después de preparar, fusionar o cambiar de rama. Si trabajas por ramas, crea antes
+Abre una **sesión nueva por workflow** en la raíz del proyecto: el agente lee `AGENTS.md` al empezar y cada paso reenvía todo el historial de su sesión. El orquestador elige el modelo de cada subagente entre los disponibles según su acceso y la comprobación de su salida: el más capaz para contexto, arquitectura, revisión, diagnóstico y configuración; uno menor solo para trabajo acotado sin ese acceso y con resultado comprobable. Registra la elección en el manifest; no tienes que mantener un mapa de modelos.
+Abre también otra sesión después de preparar, fusionar o cambiar de rama. Si trabajas por ramas, crea antes
 una rama `feature/*`; pega el prompt de la tarea o escribe tu petición con la ruta del workflow.
 Antes de aprobar, revisas el plan completo en `plan-propuesto.md`, abierto en el editor si la herramienta puede hacerlo o enlazado; el chat muestra un resumen de 5–10 líneas, los ajustes reescriben ese archivo y su cuerpo aprobado se copia sin cambios a `approved-plan.md`, después del bloque vigente con tu aprobación literal y fecha; para operaciones destructivas, tu aprobación nombra la operación. manifest.md no sustituye ese bloque.
 

@@ -6,6 +6,8 @@ description: Planificar y aprobar un cambio de versión del front y su documenta
 
 Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
 
+Una orden de lote con `--todos` o `--servicios` es una sola orden. La prohibición de bucles y scripts por lotes se refiere a lanzar varias órdenes, no a seleccionar varios servicios en una orden. Para `asociar` y `resolver-bom`, agrupa por tecnología: una vista previa y una confirmación con `--huella` por tecnología y, para `asociar`, versión documental. No hagas un bucle de órdenes con `--servicio`; solo `--quitar` y `--sin-documentacion` siguen siendo individuales. Presenta el `resumen` completo y la ruta `diff_archivo`; si es `null`, presenta el diff en línea. Pide aprobación de ese resumen y confirma con la huella exacta de la vista previa que vio el usuario. Si haces otra vista previa, vuelve a pedir aprobación antes de confirmar. Presenta los `omitidos` como pendientes con su motivo. Ante `LOTE` con `fallos`, repite la vista previa con `--servicios` sin los que fallan y trátalos aparte; nunca sustituyas el lote por un bucle por servicio. Esta excepción permite recalcular la vista previa del subconjunto; la escritura sigue esperando aprobación de su resumen.
+
 1. **Preflight y diagnóstico inicial.**
    - Ejecuta `bash .agents/scripts/preflight.sh --workflow change-version --fase entrada`. Conserva salida y exit: los códigos y clases están en `.agents/config/codigos.yaml`. Exit 1 detiene; PREPARACION solo permite proponer el comando con permiso y repetir, nunca seguir como pendiente. Exit 2 es error de uso. Exit 0 permite elaborar el plan, sin dar por pasados controles omitidos.
    - Ejecuta `node .agents/scripts/inventario-versiones.mjs` y conserva su JSON para la tabla de cambios. No ejecutes Groovy ni resuelvas expresiones fuera del enlace literal local admitido.
@@ -31,7 +33,7 @@ Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scr
 
 6. **Escritura.** Tras las ediciones del stack por el usuario (si tocan), `file-writer` cambia solo los manifiestos y lock aprobados. La actualización del lock y sus comandos deben constar en el plan; pide permiso para instalaciones o descargas. No aceptes rangos para Next.
 
-7. **Asociación y archivo de documentación.** Ejecuta preparación/asociaciones aprobadas; archiva la versión anterior solo sin usuarios y con confirmación. Si se vuelve atrás, propone reactivar el notebook existente, sin duplicarlo. Conserva JSON, Markdown y salidas literales.
+7. **Asociación y archivo de documentación.** Tras aplicar el cambio aprobado, ejecuta las preparaciones aprobadas y asocia por tecnología y versión mediante `asociar --todos --tecnologia TECNOLOGIA --version VERSION`, o `--servicios` con el alcance aprobado (`.` para raíz). Presenta `resumen` y `diff_archivo` y confirma con `--confirmar --huella HUELLA` de esa vista previa aprobada; presenta omitidos y trata `LOTE` como indica preparar-documentacion; archiva la versión anterior solo sin usuarios y con confirmación. Si se vuelve atrás, propone reactivar el notebook existente, sin duplicarlo. Conserva JSON, Markdown y salidas literales.
    - Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
 
 8. **Verificación propia.**

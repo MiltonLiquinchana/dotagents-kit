@@ -43,12 +43,13 @@ MINIMUM_VECTOR_SCORE = 0.65
 
 
 class Blocked(Exception):
-    def __init__(self, code, message, http_status=None):
+    def __init__(self, code, message, http_status=None, **details):
         self.code, self.message, self.http_status = code, message, http_status
+        self.details = details
 
 
-def block(code, message, http_status=None):
-    raise Blocked(code, message, http_status)
+def block(code, message, http_status=None, **details):
+    raise Blocked(code, message, http_status, **details)
 
 
 def causa_os(message, error):
@@ -316,13 +317,79 @@ def resolucion_vigente(saved, detector, bom_version, identity):
             and detector.get('identificador') == identity)
 
 
-def resolver_bom(root, catalog, service_name, tech, confirmed=False, public=None):
-    registro = Registro(root, catalog)
-    data = registro.read()
-    inventory = inventario_local(root)
-    service = next((s for s in inventory['servicios'] if s['nombre'] == service_name), None)
-    if service is None:
-        block('BOM', 'Indica un servicio y una tecnología con propiedad de una BOM admitida (Spring Boot o Spring Cloud).')
+LOTE_FALLOS = ('El lote contiene servicios con fallos; no se ha escrito nada. Repite la vista previa con --servicios sin los que figuran en fallos y trátalos aparte; nunca uses un bucle de --servicio.')
+
+
+def hash_canonico(value):
+    return digest(json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False))
+
+
+def sin_fechas(value):
+    if isinstance(value, dict):
+        return {k: sin_fechas(v) for k, v in value.items() if k not in ('actualizado_en', 'resuelto_en')}
+    if isinstance(value, list):
+        return [sin_fechas(v) for v in value]
+    return value
+
+
+def lote_vacio():
+    block('LOTE', 'La selección del lote está vacía; no se ha escrito nada. Revisa la tecnología, la versión y los servicios seleccionados.')
+
+
+def fallos_lote(failures):
+    if failures:
+        block('LOTE', LOTE_FALLOS, fallos=failures)
+
+
+def exigir_huella(lote, confirmed, huella):
+    if lote and confirmed and not huella:
+        block('HUELLA', 'Confirmar un lote exige --huella de la vista previa aprobada; no se ha escrito nada. Repite la vista previa y pide aprobación de su resumen.')
+
+
+def huella_distinta():
+    block('HUELLA', 'La huella no coincide con la vista previa aprobada; no se ha escrito nada. El inventario, el registro o una resolución BOM han cambiado. Repite la vista previa y pide aprobación de su resumen.')
+
+
+def seleccionar_servicios(inventory, service, servicios, todos):
+    if service is not None:
+        return [service]
+    names = [s['nombre'] for s in inventory['servicios']] if todos else (
+        servicios.split(',') if isinstance(servicios, str) else list(servicios or []))
+    if any(not isinstance(n, str) or not n.strip() for n in names):
+        block('LOTE', '--servicios contiene un elemento vacío; usa nombres separados por comas sin huecos. No se ha escrito nada.')
+    if not names:
+        lote_vacio()
+    return sorted(set(n.strip() for n in names))
+
+
+def detector_reconoce(detector, identity):
+    return bool(identity and (detector.get('identificador') == identity or
+                             (detector.get('prefijo') and identity.startswith(detector['prefijo']))))
+
+
+def extremo_asociacion(data, usages, name, tech):
+    binding = data['servicios'].get(name, {}).get('tecnologias', {}).get(tech)
+    if binding is None:
+        return None
+    return {'version_documentacion': binding.get('version_documentacion'),
+            'version_proyecto': usages.get(name, {}).get(tech, {}).get('version'),
+            'estado': binding['estado'], 'motivo': binding.get('motivo')}
+
+
+def extremo_bom(data, usages, name, tech):
+    record = data.get('resoluciones_bom', {}).get(name, {}).get(tech)
+    if record is None:
+        return None
+    binding = data['servicios'].get(name, {}).get('tecnologias', {}).get(tech, {})
+    return {'version_documentacion': binding.get('version_documentacion'),
+            'version_proyecto': usages.get(name, {}).get(tech, {}).get('version'),
+            'estado': 'resuelto', 'motivo': record.get('origen_version_bom')}
+
+
+def calcular_resolucion_bom(catalog, service, tech, *, inventory, data, public=None, pom_cache=None):
+    """Calcula sin escribir ni bloquear; la caché de bytes/errores se comparte por lote."""
+    service_name = service['nombre']
+    pom_cache = {} if pom_cache is None else pom_cache
     candidates = [d for d in catalog.get('detectores', []) if d['tecnologia'] == tech and d['tipo'] in ('dependencia', 'bom_gestionado')]
     present = {}
     matches = []
@@ -345,7 +412,7 @@ def resolver_bom(root, catalog, service_name, tech, confirmed=False, public=None
     if all(d['estado'] == 'literal' for d in matches):
         if len({d['version'] for d in matches}) != 1:
             block('BOM', 'Las declaraciones literales de la dependencia son contradictorias; no se elige una por su cuenta.')
-        return {'version': matches[0]['version'], 'origen': 'build', 'confirmado': False, 'avisos': []}
+        return {'version': matches[0]['version'], 'origen': 'build', 'resolucion': None, 'estado': 'sin_cambio', 'avisos': []}
     if any(d['estado'] == 'literal' for d in matches):
         block('BOM', f'{service_name} mezcla declaraciones literales y gestionadas de {tech}; unifícalas antes de resolver.')
     try:
@@ -356,11 +423,20 @@ def resolver_bom(root, catalog, service_name, tech, confirmed=False, public=None
     warning = aviso_bom(service, bom_version, inventory) if detector['bom'] == BOOT_BOM else None
     saved = data.get('resoluciones_bom', {}).get(service_name, {}).get(tech)
     try:
-        raw, _ = (public or PublicHTTP()).fetch(url, limit=2 * 1024 * 1024)
+        key = (detector['bom'], bom_version)
+        if key not in pom_cache:
+            try:
+                pom_cache[key] = (public or PublicHTTP()).fetch(url, limit=2 * 1024 * 1024)
+            except Blocked as error:
+                pom_cache[key] = error
+        cached = pom_cache[key]
+        if isinstance(cached, Blocked):
+            raise cached
+        raw, _ = cached
     except Blocked as error:
         if error.code == 'URL_COMPROBACION':
             if resolucion_vigente(saved, detector, bom_version, detector['identificador']):
-                return {'version': saved['version'], 'origen': 'registro', 'confirmado': False, 'avisos': [w for w in (warning, 'BOM_RED: se reutiliza una resolución vigente sin red.') if w]}
+                return {'version': saved['version'], 'origen': 'registro', 'resolucion': sin_fechas(saved), 'estado': 'sin_cambio', 'avisos': [w for w in (warning, 'BOM_RED: se reutiliza una resolución vigente sin red.') if w]}
             block('BOM_RED', 'No se pudo leer el POM público de la BOM y no hay una resolución vigente; repite resolver-bom cuando haya acceso.')
         raise
     try:
@@ -380,24 +456,77 @@ def resolver_bom(root, catalog, service_name, tech, confirmed=False, public=None
         block('BOM_PROPIEDAD', 'El POM no publica una versión literal inequívoca para la propiedad solicitada; no se deduce ni se cambia el build.')
     record = {'dependencia': detector['identificador'], 'bom': detector['bom'], 'version_bom': bom_version,
               'version': resolved, 'propiedad': detector['bom_propiedad'], 'url_pom': url,
-              'sha256_pom': hashlib.sha256(raw).hexdigest(), 'resuelto_en': datetime.now(timezone.utc).isoformat(), 'origen_version_bom': origin}
-    with bloqueo_agents(root):
-        data = registro.read()
-        proposed = copy.deepcopy(data)
-        proposed.setdefault('resoluciones_bom', {}).setdefault(service_name, {})[tech] = record
-        try:
-            original = registro.path.read_text() if registro.path.exists() else ''
-            md_path = root / 'documentacion.md'
-            original_md = md_path.read_text() if md_path.exists() else ''
-            payload, markdown = registro.preparar_archivos(proposed)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-            block('REGISTRO', causa_os('No se pudo preparar documentacion.json y su Markdown; revisa el registro sin sobrescribirlo a mano.', error))
-        diff_json = ''.join(difflib.unified_diff(original.splitlines(True), payload.splitlines(True), fromfile='documentacion.json', tofile='documentacion.json'))
-        diff_md = ''.join(difflib.unified_diff(original_md.splitlines(True), markdown.splitlines(True), fromfile='documentacion.md', tofile='documentacion.md'))
-        diff = diff_json + diff_md
-        if confirmed:
-            registro.save(proposed, actualizado_en=proposed['actualizado_en'])
-    return {'version': resolved, 'origen': 'pom', 'confirmado': confirmed, 'resolucion': record, 'diff': diff, 'avisos': [warning] if warning else []}
+              'sha256_pom': hashlib.sha256(raw).hexdigest(), 'origen_version_bom': origin}
+    return {'version': resolved, 'origen': 'pom', 'resolucion': record,
+            'estado': 'sin_cambio' if sin_fechas(saved) == record else 'resuelto',
+            'avisos': [warning] if warning else []}
+
+
+def resolver_bom(root, catalog, service_name, tech, confirmed=False, public=None,
+                 *, servicios=None, todos=False, huella=None, diff_completo=False):
+    registro = Registro(root, catalog)
+    lote = service_name is None
+    exigir_huella(lote, confirmed, huella)
+    inventory = inventario_local(root)
+    pom_cache = {}
+
+    def calcular(data, inv):
+        names = seleccionar_servicios(inv, service_name, servicios, todos)
+        if todos:
+            names = [name for name in names if any(
+                detector_reconoce(d, item.get('coordenada'))
+                for svc in inv['servicios'] if svc['nombre'] == name
+                for item in svc.get('dependencias', [])
+                for d in catalog.get('detectores', [])
+                if d['tecnologia'] == tech and d['tipo'] in ('dependencia', 'bom_gestionado'))]
+        if not names:
+            lote_vacio()
+        proposed, rows, failures, resolutions = copy.deepcopy(data), [], [], {}
+        by_name = {svc['nombre']: svc for svc in inv['servicios']}
+        before_usages = tecnologias_usadas(inv, catalog, data.get('resoluciones_bom', {}))
+        for name in names:
+            try:
+                if name not in by_name:
+                    block('BOM', 'Indica un servicio y una tecnología con propiedad de una BOM admitida (Spring Boot o Spring Cloud).')
+                result = calcular_resolucion_bom(catalog, by_name[name], tech, inventory=inv,
+                                                data=data, public=public, pom_cache=pom_cache)
+                record = result['resolucion']
+                if result['estado'] != 'sin_cambio':
+                    proposed.setdefault('resoluciones_bom', {}).setdefault(name, {})[tech] = record
+                resolutions[name] = result
+            except Blocked as error:
+                if not lote:
+                    raise
+                failures.append({'servicio': name, 'codigo': error.code, 'motivo': error.message})
+        fallos_lote(failures)
+        usages = tecnologias_usadas(inv, catalog, proposed.get('resoluciones_bom', {}))
+        for name, result in resolutions.items():
+            rows.append({'servicio': name, 'tecnologia': tech,
+                         'antes': extremo_bom(data, before_usages, name, tech),
+                         'despues': extremo_bom(proposed, usages, name, tech), **result})
+        compatibility = dict(resolutions[names[0]]) if not lote else {}
+        compatibility.pop('estado', None)
+        bom_hashes = {name: {k: (result['resolucion'] or {}).get(k)
+                            for k in ('version_bom', 'sha256_pom')}
+                      for name, result in resolutions.items()}
+        return proposed, rows, usages, compatibility, bom_hashes
+
+    data = registro.read()
+    calculated = calcular(data, inventory)  # Todas las descargas, fuera del bloqueo.
+    if confirmed:
+        with bloqueo_agents(root):
+            current_inventory = inventario_local(root)
+            if hash_canonico(current_inventory) != hash_canonico(inventory):
+                huella_distinta()
+            data = registro.read()
+            calculated = calcular(data, current_inventory)  # Solo bytes de pom_cache, sin red.
+            return registro.salida_operacion('resolver-bom', tech, data, *calculated[:2],
+                inventory=current_inventory, usages=calculated[2], compatibility=calculated[3],
+                bom_hashes=calculated[4], confirmed=True, huella=huella,
+                diff_completo=diff_completo)
+    return registro.salida_operacion('resolver-bom', tech, data, *calculated[:2],
+        inventory=inventory, usages=calculated[2], compatibility=calculated[3],
+        bom_hashes=calculated[4], diff_completo=diff_completo)
 
 
 SCAN_LINE_LIMIT = 4096
@@ -1035,6 +1164,147 @@ def validar_url_fuente(url_str, sin_version=False):
                 block('CATALOGO_PROYECTO', f'URL de fuente inválida: contiene credenciales en parámetros ({token}).')
 
 
+def validar_cubiertas(data, base):
+    cubiertas = data.get('cubiertas_por_boot', [])
+    if not isinstance(cubiertas, list):
+        block('CATALOGO_PROYECTO', 'catalogo-proyecto.json: "cubiertas_por_boot" debe ser una lista.')
+    existing = [(c, 'base') for c in base.get('cubiertas_por_boot', [])]
+    detectors = list(base.get('detectores', [])) + list(data.get('detectores', []))
+    for covered in cubiertas:
+        if (not isinstance(covered, dict) or set(covered) - {'prefijo', 'motivo'} or
+                not isinstance(covered.get('prefijo'), str) or
+                not re.fullmatch(r'[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]*', covered['prefijo']) or
+                ('motivo' in covered and (not isinstance(covered['motivo'], str) or not covered['motivo'].strip()))):
+            block('CATALOGO_PROYECTO', 'catalogo-proyecto.json: cubierta inválida; usa grupo:artefacto o grupo: y un motivo no vacío si lo declaras.')
+        pref = covered['prefijo']
+        for previous, origin in existing:
+            other = previous['prefijo']
+            if pref.startswith(other) or other.startswith(pref):
+                cubierta_solapada(pref, other, origin)
+        for d in detectors:
+            ident, dpref = d.get('identificador'), d.get('prefijo')
+            if (ident and ident.startswith(pref)) or (dpref and (pref.startswith(dpref) or dpref.startswith(pref))):
+                cubierta_solapada(pref, ident or dpref, 'base' if d in base.get('detectores', []) else 'del proyecto')
+        existing.append((covered, 'del proyecto'))
+    # También se rechaza añadir detectores contra cubiertas del base o del proyecto.
+    for d in data.get('detectores', []):
+        ident, pref = d.get('identificador'), d.get('prefijo')
+        for covered, origin in existing:
+            other = covered['prefijo']
+            if (ident and ident.startswith(other)) or (pref and (pref.startswith(other) or other.startswith(pref))):
+                cubierta_solapada(ident or pref, other, origin)
+
+
+def cubierta_solapada(entry, existing, origin):
+    block('CUBIERTA_SOLAPADA', f'La entrada «{entry}» se solapa con «{existing}» del catálogo {origin}; no se ha cambiado el catálogo.')
+
+
+def preparar_cubiertas(base, project, coordinates, reason, inventory):
+    if 'cubiertas_por_boot' not in base:
+        block('ARGUMENTOS', '--cubierta-por-boot solo para proyectos Spring Boot.')
+    if not isinstance(reason, str) or not reason.strip():
+        block('ARGUMENTOS', '--cubierta-por-boot requiere --motivo no vacío.')
+    affected = set()
+    for coordinate in coordinates:
+        if not re.fullmatch(r'[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]*', coordinate):
+            block('ARGUMENTOS', 'La cubierta debe tener la forma grupo:artefacto o grupo:.')
+        matches = [svc['nombre'] for svc in inventory['servicios']
+                   if any(d.get('estado') == 'del_bom' and d.get('coordenada', '').startswith(coordinate)
+                          for d in svc.get('dependencias', []))]
+        if not matches:
+            block('NO_DEL_BOM', f'La coordenada «{coordinate}» no aparece como del_bom en el inventario de ningún servicio; no se añade la cubierta.')
+        project.setdefault('cubiertas_por_boot', []).append({'prefijo': coordinate, 'motivo': reason.strip()})
+        validar_cubiertas(project, base)
+        affected.update(matches)
+    return sorted(affected)
+
+
+def leer_catalogo_editable(root):
+    base = json.loads((root / 'assets/documentacion/catalogo.json').read_text(encoding='utf-8'))
+    path = root / 'catalogo-proyecto.json'
+    raw = leer_bytes_opcionales(path)
+    try:
+        project = json.loads(raw.decode('utf-8')) if raw is not None else {'tecnologias': {}, 'fuentes': [], 'detectores': [], 'cubiertas_por_boot': []}
+    except (ValueError, UnicodeError):
+        block('CATALOGO_PROYECTO', 'catalogo-proyecto.json existente es ilegible; corrígelo antes de modificarlo.')
+    validar_catalogo_proyecto(project, base)
+    return base, project, raw
+
+
+def guardar_catalogo_editado(root, project, original, confirmed, result):
+    path = root / 'catalogo-proyecto.json'
+    payload = json.dumps(project, ensure_ascii=False, indent=2) + '\n'
+    diff = ''.join(difflib.unified_diff((original.decode('utf-8') if original is not None else '').splitlines(True),
+                                      payload.splitlines(True), fromfile='catalogo-proyecto.json' if original is not None else '/dev/null',
+                                      tofile='catalogo-proyecto.json'))
+    if confirmed:
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=root, prefix='.catalogo-', delete=False) as stream:
+                temporary = Path(stream.name)
+                stream.write(payload)
+            comprobar_huella(path, huella_bytes(original), 'CATALOGO_CAMBIADO', 'catalogo-proyecto.json')
+            os.replace(temporary, path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+    return {**result, 'confirmado': confirmed, 'diff': diff, 'archivo': str(path)}
+
+
+def modificar_cubiertas(root, coordinate, reason, confirmed):
+    with bloqueo_agents(root):
+        base, project, raw = leer_catalogo_editable(root)
+        # Rechazar el stack antes de lanzar su inventario.
+        if 'cubiertas_por_boot' not in base:
+            block('ARGUMENTOS', '--cubierta-por-boot solo para proyectos Spring Boot.')
+        affected = preparar_cubiertas(base, project, [coordinate], reason, inventario_local(root))
+        validar_catalogo_proyecto(project, base)
+        return guardar_catalogo_editado(root, project, raw, confirmed, {
+            'servicios': affected, 'cubiertas_por_boot': project['cubiertas_por_boot'],
+            'mensaje': 'La entrada queda fuera del cotejo documental para las dependencias del_bom que coincidan. Servicios afectados: ' + ','.join(affected) + '. El inventario no identifica qué BOM fija su versión; verifica el criterio del workflow antes de aprobar.'})
+
+
+def retirar_catalogo(root, tech, confirmed=False, *, cubierta_por_boot=None, motivo=None):
+    with bloqueo_agents(root):
+        base, project, raw = leer_catalogo_editable(root)
+        if tech in base.get('tecnologias', {}):
+            block('CATALOGO_BASE', f'La tecnología «{tech}» pertenece al catálogo base y no se puede retirar del catálogo del proyecto; no se ha cambiado nada.')
+        if tech not in project.get('tecnologias', {}):
+            block('CATALOGO_PROYECTO', 'La tecnología no existe en el catálogo del proyecto.')
+        data = Registro(root, cargar_catalogo(root)).read()
+        bound = sorted(name for name, svc in data['servicios'].items() if tech in svc['tecnologias'])
+        if bound:
+            block('ASOCIADA', f'La tecnología «{tech}» tiene vínculos en documentacion.json para {",".join(bound)}, incluido cualquier estado. Retíralos antes con asociar --servicio NOMBRE --tecnologia {tech} --quitar, con vista previa y aprobación; no se ha cambiado el catálogo.')
+        inventory = inventario_local(root)
+        detectors = [d for d in project.get('detectores', []) if d['tecnologia'] == tech]
+        used = [(svc['nombre'], item) for svc in inventory['servicios']
+                for key in ('dependencias', 'plugins', 'boms') for item in svc.get(key, [])
+                if any(detector_reconoce(d, item.get('coordenada') or item.get('id') or item.get('nombre'))
+                       for d in detectors if d['tipo'] == {'dependencias': 'dependencia', 'plugins': 'plugin', 'boms': 'bom'}[key]
+                       or (key == 'dependencias' and d['tipo'] == 'bom_gestionado'))]
+        removed = {'tecnologia': tech, 'nombre': project['tecnologias'].pop(tech),
+                   'fuentes': [f for f in project.get('fuentes', []) if f['tecnologia'] == tech], 'detectores': detectors,
+                   'dominios_oficiales': project.get('dominios_oficiales', {}).pop(tech, None)}
+        for key in ('fuentes', 'detectores'):
+            project[key] = [item for item in project.get(key, []) if item['tecnologia'] != tech]
+        affected, coordinates = [], []
+        if cubierta_por_boot is not None:
+            coordinates = [c.strip() for c in cubierta_por_boot.split(',')]
+            affected = preparar_cubiertas(base, project, coordinates, motivo, inventory)
+        elif motivo is not None:
+            block('ARGUMENTOS', '--motivo requiere --cubierta-por-boot al retirar.')
+        missing = sorted({name + ':' + str(item.get('coordenada') or item.get('id') or item.get('nombre'))
+                          for name, item in used if item.get('estado') != 'del_bom' or not any(
+                              item.get('coordenada', '').startswith(c) for c in coordinates)})
+        if missing:
+            block('EN_USO', f'La tecnología «{tech}» sigue en uso en {", ".join(missing)}; retirarla dejaría dependencias fuera del control documental. La conversión con --cubierta-por-boot debe cubrir todos esos usos; no se ha cambiado el catálogo.')
+        validar_catalogo_proyecto(project, base)
+        return guardar_catalogo_editado(root, project, raw, confirmed, {
+            'retirada': removed, 'servicios': affected, 'cubiertas': coordinates,
+            'mensaje': 'No se modifican resoluciones_bom, notebooks ni historial.' +
+                       (' La entrada queda fuera del cotejo documental para las dependencias del_bom que coincidan.' if coordinates else '')})
+
+
 def validar_catalogo_proyecto(data, base_catalog):
     if not isinstance(data, dict):
         block('CATALOGO_PROYECTO', 'catalogo-proyecto.json debe ser un objeto JSON.')
@@ -1093,7 +1363,6 @@ def validar_catalogo_proyecto(data, base_catalog):
         block('CATALOGO_PROYECTO', 'catalogo-proyecto.json: "detectores" debe ser una lista.')
 
     base_detectores = base_catalog.get('detectores', [])
-    base_cubiertas = base_catalog.get('cubiertas_por_boot', [])
 
     for d in detectores:
         if not isinstance(d, dict):
@@ -1131,19 +1400,7 @@ def validar_catalogo_proyecto(data, base_catalog):
                 if pref and b_pref and (pref.startswith(b_pref) or b_pref.startswith(pref)):
                     block('CATALOGO_PROYECTO', f'catalogo-proyecto.json: el prefijo de detector "{pref}" choca con el catálogo base.')
 
-        for cb in base_cubiertas:
-            cb_pref = cb.get('prefijo', '')
-            if ident and ident.startswith(cb_pref):
-                block('CATALOGO_PROYECTO', f'catalogo-proyecto.json: la coordenada "{ident}" ya está cubierta por Boot en el catálogo base.')
-            if pref and (pref.startswith(cb_pref) or cb_pref.startswith(pref)):
-                block('CATALOGO_PROYECTO', f'catalogo-proyecto.json: el prefijo "{pref}" ya está cubierto por Boot en el catálogo base.')
-
-    cubiertas = data.get('cubiertas_por_boot', [])
-    if not isinstance(cubiertas, list):
-        block('CATALOGO_PROYECTO', 'catalogo-proyecto.json: "cubiertas_por_boot" debe ser una lista.')
-    for c in cubiertas:
-        if not isinstance(c, dict) or not isinstance(c.get('prefijo'), str):
-            block('CATALOGO_PROYECTO', 'catalogo-proyecto.json: cada elemento de "cubiertas_por_boot" debe tener "prefijo".')
+    validar_cubiertas(data, base_catalog)
 
 
 def cargar_catalogo(root):
@@ -1173,7 +1430,14 @@ def cargar_catalogo(root):
     return fusion
 
 
-def ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, dominios_oficiales=None):
+def ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, dominios_oficiales=None,
+                    *, cubierta_por_boot=None, motivo=None):
+    if cubierta_por_boot is not None:
+        if tech is not None or name is not None or detectors_raw or sources_raw or dominios_oficiales is not None:
+            block('ARGUMENTOS', '--cubierta-por-boot no admite tecnología, nombre, detectores, fuentes ni dominios oficiales.')
+        return modificar_cubiertas(root, cubierta_por_boot, motivo, confirmed)
+    if tech is None or motivo is not None:
+        block('ARGUMENTOS', 'Indica --tecnologia para ampliar, o --cubierta-por-boot con --motivo.')
     with bloqueo_agents(root):
         return _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, dominios_oficiales)
 
@@ -1521,16 +1785,16 @@ class Registro:
             block('RESPUESTA', 'El registro contiene información protegida; no se guarda.')
         return payload
 
-    def preparar_archivos(self, data, actualizado_en=None):
+    def preparar_archivos(self, data, actualizado_en=None, *, usages=None):
         try:
             payload = self.preparar_guardado(data, actualizado_en)
-            return payload, self.markdown(data, self.usages(data))
+            return payload, self.markdown(data, self.usages(data) if usages is None else usages)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             block('REGISTRO', causa_os('No se pudo preparar documentacion.json y su Markdown; revisa el registro sin sobrescribirlo a mano.', error))
 
-    def save(self, data, *, actualizado_en=None):
+    def save(self, data, *, actualizado_en=None, usages=None):
         try:
-            payload, markdown = self.preparar_archivos(data, actualizado_en)
+            payload, markdown = self.preparar_archivos(data, actualizado_en, usages=usages)
             staged = []
             try:
                 for name, content in [('documentacion.md', markdown), ('documentacion.json', payload)]:
@@ -1594,10 +1858,72 @@ class Registro:
         diff_md = ''.join(difflib.unified_diff(old_md_text.splitlines(True), markdown.splitlines(True), fromfile=from_md, tofile='documentacion.md'))
         return {'diff': diff_json, 'diff_documentacion_md': diff_md}
 
-    def _apply_associate(self, data, service, tech, expected, remove=False, without=False, reason=None):
+    def vista_previa_operacion(self, orden, tecnologia, data, *, servicios, omitidos,
+                              resumen, huella, usages=None, diff_completo=False):
+        # Esta función no modifica diff_registro: archivar y retirar-ausentes lo conservan.
+        payload, markdown = self.preparar_archivos(copy.deepcopy(data), usages=usages)
+        diffs = {}
+        for name, content, key in [('documentacion.json', payload, 'diff'),
+                                   ('documentacion.md', markdown, 'diff_documentacion_md')]:
+            old = leer_bytes_opcionales(self.root / name)
+            diffs[key] = ''.join(difflib.unified_diff(
+                (old.decode('utf-8') if old is not None else '').splitlines(True), content.splitlines(True),
+                fromfile=name if old is not None else '/dev/null', tofile=name))
+        path = None
+        try:
+            ignored = subprocess.run(['git', 'check-ignore', '-q', '.agents/.cache/'],
+                                     cwd=self.root.parent, capture_output=True).returncode == 0
+        except OSError:
+            ignored = False
+        cache = self.root / '.cache'
+        if ignored and not cache.is_symlink():
+            # Las tecnologías fuera del catálogo son coordenadas («org.x:y», «@scope/pkg»): nombre seguro.
+            slug = re.sub(r'[^a-z0-9_-]', '_', str(tecnologia).casefold())[:40] or 'tecnologia'
+            target = cache / f'vista-previa-{orden}-{slug}-{huella[:8]}.diff'
+            try:
+                cache.mkdir(exist_ok=True)
+                target.write_text(diffs['diff'] + diffs['diff_documentacion_md'], encoding='utf-8')
+                path = str(target.relative_to(self.root.parent))
+            except OSError:
+                path = None  # Sin caché escribible, el diff vuelve en línea.
+        return {'diff_archivo': path, **(diffs if diff_completo or path is None else {})}
+
+    def salida_operacion(self, orden, tech, data, proposed, rows, *, inventory, usages,
+                         compatibility, version_value=None, omitidos=None, bom_hashes=None,
+                         confirmed=False, huella=None, diff_completo=False):
+        omitted = omitidos or []
+        names = [r['servicio'] for r in rows]
+        stable_rows = sin_fechas(rows)
+        fingerprint = hash_canonico({'orden': orden, 'tecnologia': tech,
+            'version': version_value if orden == 'asociar' else {r['servicio']: r['version'] for r in rows},
+            'servicios': names, 'resumen': stable_rows, 'sha256_registro': self._huella,
+            'sha256_inventario': hash_canonico(inventory), 'omitidos': omitted,
+            **({'resoluciones': bom_hashes} if bom_hashes is not None else {})})
+        if confirmed and huella is not None and huella != fingerprint:
+            huella_distinta()
+        changed = any(r['estado'] != 'sin_cambio' for r in rows)
+        # Fechas solo después del cálculo de huella; se guardan los mismos datos aprobados.
+        if changed:
+            now = datetime.now(timezone.utc).isoformat()
+            for row in rows:
+                if orden == 'resolver-bom' and row['estado'] != 'sin_cambio':
+                    proposed['resoluciones_bom'][row['servicio']][tech]['resuelto_en'] = now
+        result = {**compatibility, 'orden': orden, 'tecnologia': tech, 'servicios': names,
+                  'omitidos': omitted, 'resumen': stable_rows, 'huella': fingerprint, 'confirmado': confirmed}
+        if confirmed:
+            if changed:
+                self.save(proposed, usages=usages)
+            result.update(escrito=changed, mensaje='Registro actualizado.' if changed else 'Todos los servicios están sin cambio; no se ha escrito el registro.')
+        else:
+            result.update(self.vista_previa_operacion(orden, tech, proposed, servicios=names,
+                omitidos=omitted, resumen=stable_rows, huella=fingerprint, usages=usages,
+                diff_completo=diff_completo))
+        return result
+
+    def _apply_associate(self, data, service, tech, expected, remove=False, without=False, reason=None, *, usages=None):
         if without and tech in self.catalog['tecnologias']:
             block('DOCUMENTACION_OBLIGATORIA', 'Esta tecnología está en el catálogo; asocia fuentes válidas mediante preparar-documentacion.md. No puedes omitir su documentación.')
-        usages = self.usages(data)
+        usages = self.usages(data) if usages is None else usages
         if remove:
             if service not in data['servicios']:
                 block('SERVICIO', 'El servicio no está registrado.')
@@ -1619,18 +1945,61 @@ class Registro:
                 'estado': 'sin_documentacion' if without else 'asociado', 'motivo': reason or 'Decisión explícita del usuario.', 'confirmada': True}
         return {'servicio': service, 'tecnologia': tech, 'version_documentacion': expected if not remove and not without else None}
 
-    def associate(self, service, tech, expected, confirmed, remove=False, without=False, reason=None):
-        if not confirmed:
-            with bloqueo_agents(self.root):
-                data = self.read()
-                result = self._apply_associate(data, service, tech, expected, remove, without, reason)
-                preview = self.diff_registro(data)
-            return {'confirmado': False, **result, **preview}
+    def associate(self, service, tech, expected, confirmed, remove=False, without=False, reason=None,
+                  *, servicios=None, todos=False, huella=None, diff_completo=False):
+        lote = service is None
+        if lote and (remove or without):
+            block('LOTE', '--quitar y --sin-documentacion solo se admiten con --servicio; no se ha escrito nada.')
+        if lote and not expected:
+            block('LOTE', '--version es obligatorio con --servicios o --todos para asociar; no se ha escrito nada.')
+        exigir_huella(lote, confirmed, huella)
         with bloqueo_agents(self.root):
             data = self.read()
-            result = self._apply_associate(data, service, tech, expected, remove, without, reason)
-            self.save(data)
-        return {'confirmado': True, **result}
+            inventory = inventario_local(self.root)
+            usages = tecnologias_usadas(inventory, self.catalog, data.get('resoluciones_bom', {}))
+            names = seleccionar_servicios(inventory, service, servicios, todos)
+            # Los fallos del notebook son globales, no uno por servicio.
+            if lote:
+                entry = data['tecnologias'].get(tech, {}).get('versiones', {}).get(expected)
+                if entry and entry['estado'] == 'retirado':
+                    block('DOCUMENTACION_FALTA', 'El notebook está retirado; prepara y carga de nuevo.')
+                if not entry or entry['estado'] != 'activo' or not any(s['valida'] for s in entry['fuentes']):
+                    block('DOCUMENTACION', 'Prepara documentación válida de esa versión antes de asociarla.')
+            omitted, selected = [], []
+            for name in names:
+                project = usages.get(name, {}).get(tech)
+                if todos and project is None:
+                    continue
+                if todos and (project['estado'] != 'literal' or any(
+                        not fuente_compatible(tech, project['version'], f) for f in entry['fuentes'] if f['valida'])):
+                    omitted.append({'servicio': name, 'motivo': 'Versión no literal pendiente de resolver-bom.' if project['estado'] != 'literal' else 'Otra versión del proyecto no compatible con la documentación solicitada.'})
+                    continue
+                selected.append(name)
+            if not selected and lote:
+                block('LOTE', 'La selección del lote está vacía; no se ha escrito nada. Revisa la tecnología, la versión y los servicios seleccionados.', omitidos=omitted)
+            proposed, rows, failures, compatibility = copy.deepcopy(data), [], [], {}
+            inventory_names = {s['nombre'] for s in inventory['servicios']}
+            for name in selected:
+                try:
+                    if lote and name not in inventory_names:
+                        block('SERVICIO', 'El servicio no existe en el inventario local.')
+                    before = extremo_asociacion(data, usages, name, tech)
+                    compatibility = self._apply_associate(proposed, name, tech, expected, remove, without, reason, usages=usages)
+                    old = data['servicios'].get(name, {}).get('tecnologias', {}).get(tech)
+                    unchanged = not remove and not without and old and old.get('estado') == 'asociado' and old.get('version_documentacion') == expected
+                    if unchanged:
+                        proposed['servicios'][name]['tecnologias'][tech] = copy.deepcopy(old)
+                    after = extremo_asociacion(proposed, usages, name, tech)
+                    rows.append({'servicio': name, 'tecnologia': tech, 'antes': before, 'despues': after,
+                                 'estado': 'sin_cambio' if before == after else 'quitado' if remove else 'sin_documentacion' if without else 'asociado'})
+                except Blocked as error:
+                    if not lote:
+                        raise
+                    failures.append({'servicio': name, 'codigo': error.code, 'motivo': error.message})
+            fallos_lote(failures)
+            return self.salida_operacion('asociar', tech, data, proposed, rows, inventory=inventory,
+                usages=usages, compatibility=compatibility if not lote else {}, version_value=expected,
+                omitidos=omitted, confirmed=confirmed, huella=huella, diff_completo=diff_completo)
 
     def resolve(self, service, tech, supplied):
         data = self.read()
@@ -2733,23 +3102,40 @@ def main():
     archive.add_argument('notebook')
     archive.add_argument('--confirmar', action='store_true')
     associate = commands.add_parser('asociar')
-    associate.add_argument('--servicio', required=True)
+    selection = associate.add_mutually_exclusive_group(required=True)
+    selection.add_argument('--servicio', metavar='NOMBRE')
+    selection.add_argument('--servicios', metavar='a,b,c', help='Seleccionar un lote explícito de servicios del inventario.')
+    selection.add_argument('--todos', action='store_true', help='Seleccionar todos los servicios aplicables a la tecnología.')
     associate.add_argument('--tecnologia', required=True)
-    associate.add_argument('--version')
+    associate.add_argument('--version', help='Versión documental; obligatoria con --servicios o --todos.')
+    associate.add_argument('--huella', help='Huella de la vista previa aprobada; obligatoria al confirmar un lote.')
+    associate.add_argument('--diff-completo', action='store_true', help='Incluir también el diff completo de la vista previa.')
     associate.add_argument('--confirmar', action='store_true')
     action = associate.add_mutually_exclusive_group()
     action.add_argument('--quitar', action='store_true')
     action.add_argument('--sin-documentacion', action='store_true')
     associate.add_argument('--motivo')
     amp = commands.add_parser('ampliar-catalogo')
-    amp.add_argument('--tecnologia', required=True)
+    amp.add_argument('--tecnologia')
+    amp.add_argument('--cubierta-por-boot', metavar='COORDENADA', help='Añadir una cubierta del_bom al catálogo del proyecto; solo Spring Boot.')
+    amp.add_argument('--motivo', metavar='TEXTO', help='Motivo obligatorio al añadir una cubierta.')
     amp.add_argument('--nombre')
     amp.add_argument('--detector', action='append', default=[])
     amp.add_argument('--fuente', action='append', default=[])
     amp.add_argument('--dominios-oficiales', help='Lista JSON de reglas host/ruta, solo para tecnología nueva.')
     amp.add_argument('--confirmar', action='store_true')
+    ret = commands.add_parser('retirar-catalogo', help='Retirar una tecnología del catálogo del proyecto, o convertirla en cubiertas.')
+    ret.add_argument('--tecnologia', required=True)
+    ret.add_argument('--cubierta-por-boot', metavar='COORDENADA[,COORDENADA]', help='Coordenadas separadas por comas que cubrirán todos los usos de la tecnología retirada.')
+    ret.add_argument('--motivo', metavar='TEXTO', help='Motivo obligatorio al convertir en cubiertas.')
+    ret.add_argument('--confirmar', action='store_true')
     rb = commands.add_parser('resolver-bom')
-    rb.add_argument('--servicio', required=True)
+    selection = rb.add_mutually_exclusive_group(required=True)
+    selection.add_argument('--servicio', metavar='NOMBRE')
+    selection.add_argument('--servicios', metavar='a,b,c', help='Seleccionar un lote explícito de servicios del inventario.')
+    selection.add_argument('--todos', action='store_true', help='Seleccionar todos los servicios aplicables a la tecnología.')
+    rb.add_argument('--huella', help='Huella de la vista previa aprobada; obligatoria al confirmar un lote.')
+    rb.add_argument('--diff-completo', action='store_true', help='Incluir también el diff completo de la vista previa.')
     rb.add_argument('--tecnologia', required=True)
     rb.add_argument('--confirmar', action='store_true')
     client = None
@@ -2759,11 +3145,11 @@ def main():
         root = Path(__file__).resolve().parents[1]
         prefix = prefijo_prueba(args) if args.command in ('estado', 'preparar', 'cargar', 'preguntar') else ''
         writes = args.command == 'preparar' or (getattr(args, 'confirmar', False) and args.command in
-            ('cargar', 'asociar', 'archivar', 'resolver-bom', 'ampliar-catalogo', 'retirar-ausentes'))
+            ('cargar', 'asociar', 'archivar', 'resolver-bom', 'ampliar-catalogo', 'retirar-catalogo', 'retirar-ausentes'))
         with bloqueo_orden(root) if writes else nullcontext():
             return ejecutar_orden(args, root, prefix)
     except Blocked as error:
-        print(json.dumps({'estado': 'bloqueado', 'error': {'codigo': error.code, 'mensaje': error.message}}, ensure_ascii=False))
+        print(json.dumps({'estado': 'bloqueado', 'error': {'codigo': error.code, 'mensaje': error.message}, **error.details}, ensure_ascii=False))
         return 2
     except (ValueError, OSError):
         print(json.dumps({'estado': 'bloqueado', 'error': {'codigo': 'CONTRATO', 'mensaje': 'Revisa la configuración o los permisos de documentación.'}}, ensure_ascii=False))
@@ -2774,15 +3160,19 @@ def ejecutar_orden(args, root, prefix):
     client = None
     try:
         if getattr(args, 'confirmar', False) and (
-                args.command in ('cargar', 'asociar', 'archivar', 'resolver-bom', 'ampliar-catalogo', 'retirar-ausentes')
+                args.command in ('cargar', 'asociar', 'archivar', 'resolver-bom', 'ampliar-catalogo', 'retirar-catalogo', 'retirar-ausentes')
                 or (args.command == 'preparar' and args.reactivar)):
             comprobar_escritura_registro(root)
         if args.command == 'resolver-bom':
-            result = resolver_bom(root, cargar_catalogo(root), args.servicio, args.tecnologia, args.confirmar)
+            result = resolver_bom(root, cargar_catalogo(root), args.servicio, args.tecnologia, args.confirmar, servicios=args.servicios, todos=args.todos, huella=args.huella, diff_completo=args.diff_completo)
             print(json.dumps({'estado': 'ok', 'operacion': args.command, **result}, ensure_ascii=False))
             return 0
         if args.command == 'ampliar-catalogo':
-            result = ampliar_catalogo(root, args.tecnologia, args.nombre, args.detector, args.fuente, args.confirmar, args.dominios_oficiales)
+            result = ampliar_catalogo(root, args.tecnologia, args.nombre, args.detector, args.fuente, args.confirmar, args.dominios_oficiales, cubierta_por_boot=args.cubierta_por_boot, motivo=args.motivo)
+            print(json.dumps({'estado': 'ok', 'operacion': args.command, 'avisos': [], **result}, ensure_ascii=False))
+            return 0
+        if args.command == 'retirar-catalogo':
+            result = retirar_catalogo(root, args.tecnologia, args.confirmar, cubierta_por_boot=args.cubierta_por_boot, motivo=args.motivo)
             print(json.dumps({'estado': 'ok', 'operacion': args.command, 'avisos': [], **result}, ensure_ascii=False))
             return 0
         client = Client()
@@ -2801,7 +3191,7 @@ def ejecutar_orden(args, root, prefix):
         elif args.command == 'preguntar':
             result = client.ask(args.tecnologia, args.pregunta, args.version, args.servicio, prefix)
         elif args.command == 'asociar':
-            result = client.registro.associate(args.servicio, args.tecnologia, args.version, args.confirmar, args.quitar, args.sin_documentacion, args.motivo)
+            result = client.registro.associate(args.servicio, args.tecnologia, args.version, args.confirmar, args.quitar, args.sin_documentacion, args.motivo, servicios=args.servicios, todos=args.todos, huella=args.huella, diff_completo=args.diff_completo)
         else:
             result = client.archive(args.notebook, args.confirmar)
         output = {'estado': 'ok', 'operacion': args.command, 'avisos': client.warnings, **result}
@@ -2811,7 +3201,7 @@ def ejecutar_orden(args, root, prefix):
         print(text)
         return 0
     except Blocked as error:
-        print(json.dumps({'estado': 'bloqueado', 'operacion': getattr(args, 'command', None), 'error': {'codigo': error.code, 'mensaje': error.message}}, ensure_ascii=False))
+        print(json.dumps({'estado': 'bloqueado', 'operacion': getattr(args, 'command', None), 'error': {'codigo': error.code, 'mensaje': error.message}, **error.details}, ensure_ascii=False))
         return 2
     except (KeyError, IndexError, AttributeError, TypeError, ValueError, OSError, subprocess.SubprocessError):
         print(json.dumps({'estado': 'bloqueado', 'operacion': getattr(args, 'command', None), 'error': {'codigo': 'CONTRATO', 'mensaje': 'Revisa la configuración o el contrato REST; no se imprimen datos de la respuesta.'}}, ensure_ascii=False))

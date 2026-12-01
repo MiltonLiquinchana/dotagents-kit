@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Núcleo común del preflight; las comprobaciones propias viven en preflight_stack.py."""
+from contextlib import contextmanager, nullcontext
 import importlib.util
 import json
 import os
@@ -19,14 +20,142 @@ def modulo(name, path):
     return module
 
 
+class SalidaPreflight:
+    """Duplica stdout completo; los avisos pueden tener una emisión de consola diferida."""
+    def __init__(self, console):
+        self.console, self.archivo, self.prefijo = console, None, []
+        self.modo = 'ambos'
+
+    def write(self, text):
+        if self.modo != 'consola':
+            if self.prefijo is not None:
+                self.prefijo.append(text)
+            if self.archivo is not None:
+                try:
+                    self.archivo.write(text)
+                    self.archivo.flush()
+                except OSError:
+                    try:
+                        self.archivo.close()
+                    except OSError:
+                        pass
+                    self.archivo = None
+        if self.modo != 'archivo':
+            self.console.write(text)
+        return len(text)
+
+    def flush(self):
+        self.console.flush()
+
+    def abrir(self, path):
+        try:
+            path.parent.mkdir(exist_ok=True)
+            self.archivo = path.open('w', encoding='utf-8')
+            self.archivo.write(''.join(self.prefijo or []))
+            self.archivo.flush()
+        except OSError:
+            if self.archivo is not None:
+                try:
+                    self.archivo.close()
+                except OSError:
+                    pass
+            self.archivo = None
+        self.prefijo = None
+
+    @contextmanager
+    def destino(self, mode):
+        previous, self.modo = self.modo, mode
+        try:
+            yield
+        finally:
+            self.modo = previous
+
+    def cerrar(self):
+        if self.archivo is not None:
+            try:
+                self.archivo.close()
+            except OSError:
+                pass
+            self.archivo = None
+
+
 class Preflight:
     def __init__(self, agents, data, workflow, phase, stack, data_module):
         self.agents, self.data, self.workflow, self.phase = agents, data, workflow, phase
         self.stack, self.data_module = stack, data_module
         self.findings, self.omissions = [], []
         self.finding_remedies = []
+        self.avisos_retenidos, self.salida = [], None
+        self.salida_completa, self.detalle = False, None
         self.root = Path.cwd()
         self.command = 'python3 -I -B .agents/actualizar.py --kit <KIT>'
+
+    def iniciar_captura(self):
+        if self.salida is None:
+            self.salida = SalidaPreflight(sys.stdout)
+            sys.stdout = self.salida
+
+    def cerrar_captura(self):
+        if self.salida is not None:
+            self.salida.cerrar()
+            sys.stdout = self.salida.console
+            self.salida = None
+
+    def activar_resumen(self):
+        try:
+            ignored = self.run(['git', 'check-ignore', '-q', '.agents/.cache/'], self.root)[0] == 0
+        except OSError:
+            ignored = False
+        if self.salida is None:
+            self.iniciar_captura()
+        if ignored:
+            self.detalle = '.agents/.cache/preflight-' + (self.workflow or 'estricto') + '-' + self.phase + '.txt'
+            self.salida.abrir(self.root / self.detalle)
+        else:
+            self.salida.prefijo = None
+
+    def emitir_aviso(self, code, lines, services, key, remedy):
+        if (self.salida is None or self.salida.archivo is None or self.salida_completa
+                or not services or '*' in services):
+            print('\n'.join(lines))
+            return
+        with self.salida.destino('archivo'):
+            print('\n'.join(lines))
+        self.avisos_retenidos.append({'codigo': code, 'lineas': lines, 'servicios': services,
+                                      'clave': key, 'remedio': remedy})
+
+    def volcar_avisos(self):
+        rows, self.avisos_retenidos = self.avisos_retenidos, []
+        groups = {}
+        for row in rows:
+            groups.setdefault(row['clave'], []).append(row)
+        emitted = set()
+        # El archivo ya recibió cada aviso en el punto original; no duplicarlo al resumir.
+        with self.salida.destino('consola') if self.salida else nullcontext():
+            for row in rows:
+                group = groups[row['clave']]
+                if len(group) <= 3 or self.salida is None or self.salida.archivo is None:
+                    print('\n'.join(row['lineas']))
+                elif row['clave'] not in emitted:
+                    emitted.add(row['clave'])
+                    services = list(dict.fromkeys(s for item in group for s in item['servicios']))
+                    print(f'AVISO [{row["codigo"]}] ×{len(group)} servicios=' + ','.join(services) + ' — detalle en ' + self.detalle)
+                    remedies = {}
+                    for item in group:
+                        remedies.setdefault(item['remedio'], []).extend(item['servicios'])
+                    for remedy, names in remedies.items():
+                        print(f'RESULTADO codigo={row["codigo"]} clase=aviso servicio=' + ','.join(dict.fromkeys(names)) + ' remedio=' + json.dumps(remedy, ensure_ascii=False))
+
+    def aviso_documental(self, line):
+        match = re.match(r'^AVISO BOM_STACK: ([\w.-]+) declara ', line)
+        if match:
+            service = match[1]
+            self.emitir_aviso('DOCUMENTACION_GENERAL', [line], [service],
+                ('cotejo_documental', 'BOM_STACK', line.replace(service + ' declara ', '<servicio> declara ', 1)),
+                line.replace(service + ' declara ', '<servicio> declara ', 1))
+        else:
+            # No catálogo y notebooks sin usuarios son avisos globales ya deduplicados.
+            print(line)
 
     def local_path(self):
         rc, path = self.datos(['git', 'rev-parse', '--git-common-dir'])
@@ -45,17 +174,31 @@ class Preflight:
         except (OSError, UnicodeError, ValueError, TypeError, AttributeError):
             pass
 
-    def add(self, code, message, service='*', recordatorio=False, clase=None):
+    def add(self, code, message, service='*', recordatorio=False, clase=None, clave=None):
         row = self.data['codigos'][code]
         cls = clase or self.data_module.clase(self.data, code, self.workflow, self.phase)
         remedy = row.get('remedio_recordatorio', row['remedio']) if recordatorio else row['remedio'].replace('{comando}', self.command)
         remedy = getattr(self.stack, 'remedio', lambda code, text, p: text)(code, remedy, self)
         self.findings.append((code, cls, service))
         self.finding_remedies.append(json.dumps(remedy, ensure_ascii=False))
-        print({'bloqueo': 'BLOCKED', 'aviso': 'AVISO', 'plan': 'PARTE DEL PLAN'}[cls] + f' [{code}] servicio={service} {message}')
+        lines = [{'bloqueo': 'BLOCKED', 'aviso': 'AVISO', 'plan': 'PARTE DEL PLAN'}[cls] + f' [{code}] servicio={service} {message}']
         if not recordatorio:
-            print('Remedio: ' + remedy)
-        print(f'RESULTADO codigo={code} clase={cls} servicio={service} remedio=' + json.dumps(remedy, ensure_ascii=False))
+            lines.append('Remedio: ' + remedy)
+        lines.append(f'RESULTADO codigo={code} clase={cls} servicio={service} remedio=' + json.dumps(remedy, ensure_ascii=False))
+        if cls != 'aviso':
+            print('\n'.join(lines))
+            return
+        services = [s for s in str(service).split(',') if s != '*']
+        if not services:
+            explicit = re.search(r'(?:^|\s)servicios?=([\w.,-]+)', message)
+            environment = re.match(r'^aviso: [^/ :]+/([\w.-]+):', message)
+            services = explicit[1].split(',') if explicit else [environment[1]] if environment else []
+        normalized = message
+        for name in sorted(services, key=len, reverse=True):
+            normalized = re.sub(r'(?<![\w.-])' + re.escape(name) + r'(?![\w.-])', '<servicio>', normalized)
+        key = (code, recordatorio, clave if clave is not None else normalized)
+        self.emitir_aviso(code, lines, services, key, remedy)
+
 
     def omit(self, code, dependency, service='*'):
         self.omissions.append(code)
@@ -106,6 +249,7 @@ class Preflight:
         return any(self.data['codigos'][c]['estricto'] == 'bloqueo' for c, _, _ in self.findings)
 
     def finish(self):
+        self.volcar_avisos()
         counts = {c: sum(cls == c for _, cls, _ in self.findings) for c in ('bloqueo', 'aviso', 'plan')}
         first = next((c for c, cls, _ in self.findings if cls == 'bloqueo'), 'ninguno')
         rc = int(counts['bloqueo'] > 0)
@@ -167,7 +311,11 @@ class Preflight:
     def documentos_locales(self):
         rc, out = self.output(self.python('comprobar-documentacion.py'))
         if not rc:
-            if out: print(out)
+            for line in out.splitlines():
+                if line.startswith('AVISO'):
+                    self.aviso_documental(line)
+                else:
+                    print(line)
             return
         found = False
         for line in out.splitlines():
@@ -178,7 +326,7 @@ class Preflight:
                 self.add('DOCUMENTACION' if match else 'DOCUMENTACION_GENERAL', line, match[1] if match else '*')
                 found = True
             elif line.startswith('AVISO'):
-                print(line)
+                self.aviso_documental(line)
         if not found:
             self.add('PLANTILLA', out or 'El cotejo documental falló sin diagnóstico.')
 
@@ -237,17 +385,19 @@ class Preflight:
         services = getattr(self.stack, 'servicios_registro', lambda p,c: [])(self, ctx)
         result = registry.evaluar(self.root, self.agents, ctx, services=services, workflow=self.workflow, phase=self.phase)
         for text in result['avisos']:
-            self.add('REGISTRO', text)
+            key = re.match(r'^([a-z_][\w.{}-]*)(?=[:= ])', text)
+            self.add('REGISTRO', text, clave=key[1] if key else text)
         for text in result['recordatorios']:
-            self.add('REGISTRO', text, recordatorio=True)
+            key = re.match(r'^([a-z_][\w.{}-]*)=', text)
+            self.add('REGISTRO', text, recordatorio=True, clave=key[1] if key else text)
         evidence_counts = {}
         for row in result['resultados']:
             if row['resultado'] != 'coincide':
                 if row.get('informativo'):
-                    self.add(row['codigo'], row['motivo'], recordatorio=True, clase='aviso')
+                    self.add(row['codigo'], row['motivo'], recordatorio=True, clase='aviso', clave=row['clave'])
                     continue
                 self.add(row.get('codigo', 'STACK_CODIGO'), f'{row["clave"]}={row["valor"]} resultado={row["resultado"]}: {row["motivo"]}\n' +
-                         '\n'.join(registry.evidencia_visible(row, contadores=evidence_counts)) + '\nDetalle: ' + registry.detalle(row, self.workflow, ctx.get('datos', {})), row['servicio'], clase=row['clase'])
+                         '\n'.join(registry.evidencia_visible(row, contadores=evidence_counts)) + '\nDetalle: ' + registry.detalle(row, self.workflow, ctx.get('datos', {})), row['servicio'], clase=row['clase'], clave=row['clave'])
 
     def notebook(self):
         # Son lecturas: se ejecutan aun cuando existan bloqueos estáticos.
@@ -296,6 +446,7 @@ class Preflight:
         except OSError:
             self.add('REPOSITORIO', 'no se pudo acceder a la raíz git.')
             return self.corta('REPOSITORIO')
+        self.activar_resumen()
         self.origen()
         if not self.stack.antes_validar(self): return self.corta('HERRAMIENTA')
         rc, validation = self.output(self.reader('validate'))
@@ -377,7 +528,8 @@ def workflows_admitidos(agents):
 def uso(names=None):
     if names is None:
         names = workflows_admitidos(Path(__file__).resolve().parents[1])
-    print('Uso: preflight.sh [--workflow W] [--fase entrada|cierre] [--dato clave=valor]... [--plan RUTA (solo cierre)]', file=sys.stderr)
+    print('Uso: preflight.sh [--workflow W] [--fase entrada|cierre] [--dato clave=valor]... [--plan RUTA (solo cierre)] [--salida-completa]', file=sys.stderr)
+    print('--salida-completa: imprimir todos los avisos sin agrupar.', file=sys.stderr)
     print('Workflows admitidos: ' + ', '.join(sorted(names)), file=sys.stderr)
     return 2
 
@@ -386,8 +538,15 @@ def main(argv):
     # La forma de argumentos se valida antes de abrir catálogo o módulos de datos.
     opts, seen = {'--workflow': '', '--fase': 'entrada', '--plan': None}, set()
     entradas = []
+    salida_completa = False
     while argv:
         key = argv[0]
+        if key == '--salida-completa':
+            if key in seen: return uso()
+            seen.add(key)
+            salida_completa = True
+            argv = argv[1:]
+            continue
         if key == '--dato' and len(argv) >= 2:
             if not re.fullmatch(r'[a-z_][a-z0-9_]*=[^\s=]{1,80}', argv[1]):
                 return uso()
@@ -418,6 +577,8 @@ def main(argv):
         except ValueError:
             return uso(names)
         p = Preflight(agents, data, opts['--workflow'], opts['--fase'], stack, dm)
+        p.salida_completa = salida_completa
+        p.iniciar_captura()
         p.plan = opts['--plan']
         p.servicios_plan = None
         if p.plan is not None:
@@ -442,6 +603,13 @@ def main(argv):
         print('RESULTADO codigo=PLANTILLA clase=bloqueo servicio=* remedio="Avisa al mantenedor de .agents"')
         print('RESUMEN workflow=estricto fase=entrada bloqueos=1 plan=0 avisos=0 omitidos=0 primero=PLANTILLA exit=1')
         return 1
+    finally:
+        if p:
+            if getattr(p, 'avisos_retenidos', None):
+                for row in p.avisos_retenidos:
+                    print('\n'.join(row['lineas']))  # Un fallo no deja avisos solo en el archivo.
+                p.avisos_retenidos = []
+            p.cerrar_captura()
 
 
 if __name__ == '__main__':
