@@ -5,3 +5,5 @@ sources/logs/
 **/__pycache__/
 *.pyc
 .DS_Store
+herramientas/formulario-app/node_modules/
+herramientas/.formulario-build/

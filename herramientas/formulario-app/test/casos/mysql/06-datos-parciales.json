@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "caso": "datos-parciales",
+  "valores": {
+    "integraciones": {},
+    "conexiones": {
+      "datos": "BaseFicticia"
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "caso": "organizaciones",
+  "valores": {
+    "proyecto": {
+      "nombre": "mi-proyecto-back"
+    },
+    "backend": {
+      "group": "com.ejemplo",
+      "java": 26,
+      "spring_boot": "4.0.6",
+      "gateway": "gateway-service",
+      "cors_origenes": [
+        "http://localhost:3000"
+      ],
+      "persistencia": "jpa",
+      "lombok": true,
+      "prueba_viva": true,
+      "jdk_ruta_desarrollo": "/usr/lib/jvm/jdk-26.0.1",
+      "perfil_local": "feature"
+    },
+    "integraciones": {
+      "gestion_usuarios": "organizaciones",
+      "autenticacion": "clerk",
+      "clerk_issuer_uri": "https://clerk.example.invalid",
+      "variables_autenticacion": [
+        "CLERK_SECRET_KEY",
+        "CLERK_WEBHOOK_SIGNING_SECRET"
+      ]
+    },
+    "herramientas": {
+      "codebase_memory": true
+    },
+    "git": {
+      "rama_base": null
+    },
+    "api_error": {
+      "campo_mensaje": "message",
+      "campo_codigo": null
+    },
+    "devops": {
+      "infraestructura": "jenkins-kubernetes",
+      "jenkinsfile": "devops/Jenkinsfile",
+      "nodos": {
+        "general": "principal",
+        "compilacion": "compilador",
+        "docker": "docker"
+      },
+      "registry": "mi-registro",
+      "entornos": {
+        "development": {
+          "rama": "development",
+          "sufijo": "dev",
+          "credencial_kubeconfig": "jenkins-kubeconfig-file",
+          "imagen": "construir",
+          "desplegar": true,
+          "replicas": 1,
+          "cpu_peticion": "250m",
+          "cpu_limite": "500m",
+          "memoria_peticion": "256Mi",
+          "memoria_limite": "512Mi",
+          "nodo_puerto_base": 30800,
+          "gateway_nodo_puerto": 30080,
+          "cors_origenes": [
+            "http://localhost:3000"
+          ],
+          "clerk_issuer_uri": "https://clerk-dev.example.invalid"
+        },
+        "main": {
+          "rama": "main",
+          "sufijo": "prod",
+          "credencial_kubeconfig": "jenkins-kubeconfig-main",
+          "imagen": "promover",
+          "desplegar": true,
+          "replicas": 2,
+          "cpu_peticion": "500m",
+          "cpu_limite": "1000m",
+          "memoria_peticion": "512Mi",
+          "memoria_limite": "1024Mi",
+          "nodo_puerto_base": 31400,
+          "gateway_nodo_puerto": 30680,
+          "cors_origenes": [
+            "https://front-prod.example.invalid"
+          ],
+          "clerk_issuer_uri": "https://clerk-prod.example.invalid"
+        }
+      },
+      "java_home_nodo": "/usr/lib/jvm/jdk-26.0.1",
+      "java_home_contenedor": "/opt/jdk-26.0.1",
+      "jdk_url": "https://download.java.net/java/GA/jdk26.0.1/458fda22e4c54d5ba572ab8d2b22eb83/8/GPL/openjdk-26.0.1_linux-x64_bin.tar.gz",
+      "slack_canal": "mi-proyecto-back",
+      "credencial_bd_pruebas": null
+    },
+    "nomenclatura": {
+      "estrategia_fisica_jpa": "org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl",
+      "clase_aplicacion": "{AliasPascal}ServiceApplication"
+    },
+    "documentacion": {
+      "url_api": "http://localhost:5055",
+      "variable_password": null,
+      "timeout_chat": 120
+    }
+  }
+}

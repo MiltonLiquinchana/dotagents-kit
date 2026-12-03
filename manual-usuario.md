@@ -10,6 +10,7 @@ sustitúyela en cada comando y prompt.
   - [Requisitos](#requisitos)
 - [1. Preparar un proyecto](#1-preparar-un-proyecto)
   - [Primera preparación con la guía](#primera-preparación-con-la-guía)
+  - [Formulario de decisiones](#formulario-de-decisiones)
   - [Qué haces después de generar](#qué-haces-después-de-generar)
   - [Regenerar un proyecto existente](#regenerar-un-proyecto-existente)
   - [Claves nuevas y sin uso](#claves-nuevas-y-sin-uso)
@@ -147,13 +148,16 @@ Abre la IA en el workspace de tu proyecto y pega este prompt tal cual:
    Quiero preparar el .agents de este proyecto. Lee entera la guía
    <KIT>/guia-ia-preparar-proyecto.md y síguela paso a paso.
    La ruta de dotagents-kit es <KIT> y este proyecto es el
-   workspace actual. Respeta sus límites: escribe solo .agents/stack.yaml y .agents/actualizar.py, no
-   leas secretos ni configuración con credenciales y ejecuta actualizar.py solo como dice la guía, con
-   mi confirmación. Pregúntame lo que no puedas detectar y espera mi confirmación antes de escribir.
+   workspace actual. Respeta sus límites: en este proyecto escribe solo .agents/stack.yaml y
+   .agents/actualizar.py; usa una carpeta mktemp fuera del proyecto para detección, formulario y
+   respuestas. No leas secretos ni configuración con credenciales y ejecuta actualizar.py solo
+   como dice la guía, con mi confirmación. Pídeme las decisiones del formulario, resuelve por chat
+   lo pendiente y espera mi confirmación antes de escribir en el proyecto.
    ```
 
-Contesta una decisión por pregunta. La guía propone lo detectado con archivo y línea; solo si no hay
-dato presenta el valor de plantilla. Tú eliges las versiones y opciones permitidas de las fichas.
+Completa el formulario local del paso 4: muestra las decisiones por sección y sus fichas,
+con lo detectado y su archivo y línea. Tú eliges las versiones y opciones; ninguna viene
+marcada. Lo que falte se resuelve por chat, una decisión por pregunta y con su explicación.
 En SQL, la guía te pregunta cómo se llama el notebook con datos de prueba y no lo abre: lo excluye por
 nombre antes de leer SQL. Propone `conexiones: {}` sin acceso a una base de datos real.
 Solo pide nombres de variables y, para los MCP que lo requieran (como el de MySQL), nombres de servidores; nunca valores ni la configuración de tus herramientas. SonarQube usa el servidor propio del kit.
@@ -166,6 +170,31 @@ Después valida el stack; si hay un bloqueo, repite la corrección, simulación 
 
 En la primera generación la guía usa `--si` tras tu confirmación. Si ya había un `.agents` generado,
 se detiene: sigue [Regenerar un proyecto existente](#regenerar-un-proyecto-existente), sin forzar ese argumento.
+
+### Formulario de decisiones
+
+La IA te dará la ruta de un archivo formulario.html en una carpeta temporal fuera del
+proyecto. Ábrelo en tu navegador; también puedes autorizar a la IA a abrirlo. No instala nada,
+no se conecta a servicios y no necesitas Node ni npm para usarlo.
+Puedes abrir esa ruta con doble clic sobre el archivo o con «Abrir archivo» de tu navegador.
+
+Verás el glosario y cada ficha junto a su decisión. Lo detectado indica su origen, pero debes
+elegir conservarlo o escribir otro valor. Las preguntas dependientes cambian al elegir las
+opciones. Los entornos y conexiones se añaden o quitan como bloques. Introduce solo nombres
+de variables e IDs de credenciales, nunca sus valores.
+Si una ficha no explica una opción, el formulario indica «La ficha no explica esta opción;
+revisa «Para qué se usa»». Conserva el resto de la ficha; no inventa una explicación.
+
+Al terminar, usa «Copiar respuestas» y pega el JSON a la IA, o «Descargar respuestas.json» y
+dale la ruta de ese archivo. Si el navegador bloquea copiar desde un archivo local, copia
+el contenido del área de texto de respaldo. La IA valida las respuestas y pregunta por chat
+solo lo pendiente, con su ficha; después comprueba contigo lo que requiere tu máquina o tu
+permiso. Si cambió el catálogo o la detección, te entregará un formulario nuevo.
+
+Si prefieres el chat o no tienes navegador, díselo: la IA usa la misma validación y pregunta
+una decisión por vez con su explicación. En ambos caminos revisarás el stack.yaml completo
+y confirmarás antes de escribirlo. Las instrucciones del proyecto se generan después, con
+las confirmaciones de la guía.
 
 ### Qué haces después de generar
 

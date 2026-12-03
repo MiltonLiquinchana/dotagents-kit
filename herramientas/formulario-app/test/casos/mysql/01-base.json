@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "caso": "base",
+  "valores": {
+    "proyecto": {
+      "nombre": "mi-proyecto-sql"
+    },
+    "base_de_datos": {
+      "version": "9.5.0",
+      "nombre": "MiBaseDeDatos",
+      "carpeta_notebooks": "mi-proyecto-db"
+    },
+    "notebooks": {
+      "tablas": "Script de creacion de la base de datos.dbcnb",
+      "procedimientos": "Procedimientos Almacenados.dbcnb",
+      "funciones": "Funciones.dbcnb",
+      "vistas": "Vistas.dbcnb",
+      "triggers": "Triggers.dbcnb",
+      "eventos": "Eventos.dbcnb",
+      "datos_prueba": "Datos de prueba para las tablas principales.dbcnb",
+      "pruebas_procedimientos": "Book de pruebas de procedimientos almacenados.dbcnb",
+      "pruebas_funciones": "Book de pruebas de funciones.dbcnb",
+      "pruebas_vistas": "Book de pruebas de vistas.dbcnb",
+      "pruebas_triggers": "Book de pruebas de triggers.dbcnb",
+      "pruebas_eventos": "Book de pruebas de eventos.dbcnb"
+    },
+    "mcp": {
+      "base_de_datos": "mi-servidor-mcp"
+    },
+    "conexiones": {
+      "mi-servidor-mcp": "MiBaseDeDatos"
+    },
+    "herramientas": {
+      "codebase_memory": false
+    },
+    "git": {
+      "rama_base": null
+    },
+    "nomenclatura": {
+      "tablas": "PascalCase",
+      "tablas_plural": true,
+      "columnas": "PascalCase",
+      "clave_primaria": "{Entidad}Id",
+      "prefijo_procedimiento": "sp_",
+      "prefijo_funcion": "fn_",
+      "prefijo_vista": "vw_",
+      "prefijo_evento": "ev_",
+      "prefijo_trigger": [
+        "tr_",
+        "trg_"
+      ],
+      "prefijo_indice": "idx_",
+      "prefijo_parametro": "p_",
+      "prefijo_variable": "v_"
+    },
+    "integraciones": {
+      "gestion_usuarios": "ninguna"
+    },
+    "documentacion": {
+      "url_api": "http://localhost:5055",
+      "variable_password": null,
+      "timeout_chat": 120
+    }
+  }
+}

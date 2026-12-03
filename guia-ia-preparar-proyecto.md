@@ -14,37 +14,50 @@
 > - `<PROYECTO>` es la raíz del workspace del usuario;
 > - `<SOURCES>` es `<KIT>/sources/<carpeta del stack elegido>/.agents`.
 
+- `<TMP>` es una carpeta creada con `mktemp -d` fuera de `<PROYECTO>` para la detección, el formulario y las respuestas. Conserva su ruta durante la preparación.
+
 ## Límites
 
 **Escribes solo:**
 - `<PROYECTO>/.agents/stack.yaml`;
-- `<PROYECTO>/.agents/actualizar.py`.
+- `<PROYECTO>/.agents/actualizar.py`;
+- dentro de `<TMP>`, `detectado.json`, `formulario.html` y `respuestas.json`.
 
-El resto del `.agents` lo escribe `actualizar.py` en el paso 7. Tú no escribes nada más: ni otros archivos
-del `.agents`, ni código, ni `.gitignore`, ni `git init`, ni commits.
+El resto del `.agents` lo escribe `actualizar.py` en el paso 7. Tú no escribes nada más en el
+proyecto: ni otros archivos del `.agents`, ni código, ni `.gitignore`, ni `git init`, ni commits.
+Los archivos del formulario van fuera del proyecto y no se versionan con él.
 
 **Lees solo:**
-- de `<KIT>`: esta guía y, de `sources/*/.agents/`, `stack.yaml`, `config/opciones.yaml`,
-  `config/requisitos.yaml`, `config/claves.md`, `actualizar.py` y `scripts/servicios.py`;
+- de `<KIT>`: esta guía, `herramientas/` y, de `sources/*/.agents/`, `stack.yaml`,
+  `config/opciones.yaml`, `config/requisitos.yaml`, `config/claves.md`, `actualizar.py`
+  y `scripts/servicios.py`;
+- de `<TMP>`: la detección, el formulario y las respuestas de esta preparación;
+- el archivo de respuestas cuya ruta te dé el usuario, solo para leer ese JSON y guardarlo en
+  `<TMP>/respuestas.json`; no explores su carpeta;
 - de `<PROYECTO>/.agents/`, después de generarlo: las referencias de Initializr y las precondiciones de
   `bootstrap-project` que usa el paso 8, y las salidas de los comandos de los pasos 7 y 8;
-- de `<PROYECTO>`: solo la lista blanca del paso 3, nombres de perfiles y lockfiles, ExceptionResponse.java
-  y los literales de pipeline, entornos, manifiestos DevOps y Dockerfiles por F/H/I/J;
-  nunca `account/`, `.env*`, secretos ni kubeconfig;
+- de `<PROYECTO>`: solo la lista blanca del paso 3, nombres de perfiles y lockfiles,
+  ExceptionResponse.java y los literales de pipeline, entornos, manifiestos DevOps y Dockerfiles
+  por F/H/I/J; nunca `account/`, `.env*`, secretos ni kubeconfig;
 - nombres y metadatos con `ls -la <ruta>`, solo dentro de `<PROYECTO>` o `<KIT>`; nunca sobre
-  `account/`, `.env*`, secretos ni kubeconfig. El manual se remite al usuario; tú no lo lees.
-- única excepción fuera de `<PROYECTO>` y `<KIT>`: nombres de carpetas de JDK de Jenkins o del desarrollador con `ls -d <carpeta>/*/`,
-  tanto en la máquina de Jenkins como en la del desarrollador, si el usuario indica la carpeta. Nunca otros proyectos.
+  `account/`, `.env*`, secretos ni kubeconfig. El manual se remite al usuario; tú no lo lees;
+- nombres de carpetas de JDK de Jenkins o del desarrollador con `ls -d <carpeta>/*/`, si el usuario
+  indica la carpeta, como única excepción de búsqueda fuera de `<PROYECTO>` y `<KIT>`.
+  Nunca otros proyectos. La lectura del JSON que el usuario entregue no autoriza ninguna búsqueda.
 
 **Nunca:**
-- leas `.env*`, archivos de secretos (`secret*.yaml`, `secrets-*.yaml`), `kubeconfig*`, nada bajo una
-  carpeta `account/`, ni la configuración de las herramientas del usuario (`~/.claude.json`,
+- leas `.env*`, archivos de secretos (`secret*.yaml`, `secrets-*.yaml`), `kubeconfig*`, nada bajo
+  una carpeta `account/`, ni la configuración de las herramientas del usuario (`~/.claude.json`,
   `opencode.json`, `~/.codex/`…);
-- leas un `application*.yaml`, `application*.yml` o `application*.properties` entero (solo con la lista blanca del paso 3);
-- ejecutes `actualizar.py` fuera del paso 7, ni con otras opciones que las de ese paso;
+- leas un `application*.yaml`, `application*.yml` o `application*.properties` entero
+  (solo con la lista blanca del paso 3);
+- ejecutes `actualizar.py` fuera del paso 7, ni con otras opciones que las de ese paso.
+  En el paso 4, `formulario.py` carga sus funciones para leer las plantillas y evaluar sus
+  condiciones; no ejecuta su `main` ni genera archivos del proyecto;
 - instales nada, uses la red ni ejecutes comandos de base de datos, `kubectl`, Docker o Gradle;
-- escribas un valor de credencial. De las credenciales solo se escriben **nombres** de variables. Si el
-  usuario te pega un valor, no lo copies a ningún sitio y recuérdale que, si es real, lo rote.
+- escribas un valor de credencial. De las credenciales solo se escriben nombres de variables o
+  IDs, nunca sus valores. Si el usuario te pega un valor, no lo copies a ningún sitio y
+  recuérdale que, si es real, lo rote.
 
 Si algo no encaja con esta guía, **detente y pregunta**.
 
@@ -224,267 +237,271 @@ grep -ihoE 'CREATE[[:space:]]+(OR[[:space:]]+REPLACE[[:space:]]+)?((ALGORITHM[[:
 El issuer de Clerk no se busca. Registra los comandos fallidos o sin salida para resolverlos en el paso 4;
 **no abras el archivo para averiguarlo**, ni amplíes el alcance o el contexto permitido.
 
-## Paso 4 — Preguntar
+## Paso 4 — Decidir con el formulario
 
-**No hay pregunta sin explicación.** Esta regla se aplica a las preguntas sobre claves del paso 4,
-salvo la confirmación abreviada definida al final. Incluye primeras preguntas, detección inequívoca,
-booleanas y respuesta libre (etiquetas, rutas, IDs). Reproduce el bloque de cada clave con las etiquetas
-literales en negrita de `<SOURCES>/config/claves.md`: **En resumen:**, **Dónde se ve en tu proyecto:**,
-**Para qué se usa:**, **Qué pasa si está mal:**, **Cambiarla después:** y los párrafos **Si …:** de sus
-opciones. Conserva las etiquetas de la ficha; no las sustituyas por prosa sin rótulos. El bloque va en el
-mismo mensaje que la pregunta, también en preguntas agrupadas (un bloque por clave) y seguidas.
-Con herramienta de preguntas, antes de cada llamada escribe y comprueba en ese mismo turno el bloque
-con sus etiquetas de cada clave que vas a preguntar; tras recibir una respuesta, nunca lances la pregunta
-siguiente sin texto previo en ese turno: primero va, si procede, una línea por cada clave registrada sin
-pregunta, con su valor y causa, y después el bloque de cada clave que vas a preguntar.
-El aviso nunca sustituye al bloque, tampoco una línea dentro de la pregunta. La propia pregunta resume
-en una línea **para qué se usa** y cada opción dice su consecuencia. No se exige bloque al glosario ni a
-preguntas que no son claves, como la selección del notebook en SQL. Las preguntas anteriores al paso 4
-(punto de partida y stack) no cambian. Una confirmación es volver a preguntar una clave cuyo bloque ya
-mostraste, por ejemplo para confirmar un literal numérico o una respuesta escrita en «Other»; basta
-repetir para qué se usa y la consecuencia. La primera pregunta de una clave nunca es una confirmación.
-Escribe primero cualquier bloque que falte antes de preguntar.
+Las decisiones se toman en un formulario local y las comprueba `formulario.py`. No necesitas
+Node, npm ni instalar nada para este paso. Las fichas salen de `<SOURCES>/config/claves.md`;
+los valores permitidos, requisitos y condiciones salen de la plantilla. Lo detectado es una
+propuesta con su origen, no una respuesta: el usuario debe elegir conservarlo o cambiarlo.
 
-Muestra una vez el glosario «Palabras que usan estas fichas» de `<SOURCES>/config/claves.md` antes de la primera pregunta.
-En SQL, lista primero los nombres de notebooks y pregunta cuál contiene datos de prueba: ese y sus alias
-no se abren nunca. Si duda, excluye también nombres con `datos`, `seed` o `prueba` (sin distinguir mayúsculas),
-salvo los que confirme como permitidos. Solo entonces ejecuta G sobre los restantes, nunca sobre el excluido.
-Si hay varios locks, pregunta cuál vale; el agente podrá quitar el sobrante en una tarea posterior, con tu aprobación.
+### 4.1 — Preguntas previas que no son claves
 
-1. **Avanza sección por sección; dentro de cada una, haz una pregunta por decisión y espera su respuesta
-   antes de la siguiente.** Sigue el orden de `stack.yaml`, salvo en back y front: `autenticacion` antes
-   de `gestion_usuarios`, por sus requisitos. Aplica la condición de explicación anterior con la ficha y lo detectado.
-   No preguntes `version_esquema`, `proyecto.stack`, `backend.build`, `frontend.framework`,
-   `base_de_datos.motor` ni los tres `documentacion.modelo_*`.
-   - Antes de cada pregunta, lee entera la ficha de esa clave en `<SOURCES>/config/claves.md`: desde su encabezado `## <clave>` (en mapas libres, con `{nombre}`: `## devops.entornos.{nombre}.<campo>`) hasta la línea anterior al siguiente `## ` o el final del archivo, sin cortarla por número de líneas (`head`, `sed -n`, límites de lectura). Las marcas `<!-- si … -->` y `<!-- fin -->` de dentro son parte de la ficha, no su final. Copia de ella **Cambiarla después** y el párrafo `**Si …:**` de cada opción («Si eliges…», «Si conservas…», «Si declaras…», «Si cambias…»…); no los resumas ni los inventes.
-     Excepción para todo `**Si conservas …**` con un valor entre comillas invertidas (con o sin
-     «por ejemplo») y `**Dónde se ve en tu proyecto:** Por ejemplo, …`: sus valores son ejemplos de
-     la ficha, nunca datos detectados ni «tu código» o «tu instalación». En «Dónde se ve», antepón
-     «Ejemplo de la ficha:» al ejemplo. Si el dato detectado coincide con una opción «Si eliges …»,
-     marca esa opción **Detectado:** con archivo y línea y omite «Si conservas …». Si no coincide,
-     titula «Si conservas `<valor detectado>`» y copia el cuerpo intacto precedido de «Ejemplo de la
-     ficha:». Sin detección, copia el párrafo precedido de «No lo detectamos en tu proyecto; ejemplo
-     de la ficha:», dejando claro que su encabezado también pertenece al ejemplo.
-   - Una decisión es un dato, salvo tres agrupaciones permitidas: `rama`/`imagen`/`desplegar` de un entorno;
-     compartir/separar credencial; y los recursos y nodePorts de cada entorno que despliega.
-     Para compartir/separar credenciales nuevas puedes ofrecer los IDs de ejemplo de la ficha
-     (`jenkins-kubeconfig-file` compartida; `kubeconfig-dev` y `kubeconfig-main` separados), indicando
-     «créala en Jenkins con exactamente este ID»; la alternativa es escribir otro ID. No hace falta
-     preguntar antes si ya existe una. Para referencias a credenciales existentes pide sus IDs en
-     respuesta libre. Los IDs confirmados van en `devops.entornos.<nombre>.credencial_kubeconfig`.
-   - Por cada entorno que despliega, una sola pregunta sobre réplicas, CPU y memoria (petición y límite)
-     y nodePorts aplicables: «valores detectados» solo con detección inequívoca del paso 3, o «valores de
-     plantilla» solo sin detección, frente a «personalizar». Muestra la lista literal con unidades y origen;
-     incluye el bloque de la ficha de cada clave. Si hay diferencias entre servicios o bloques, resuélvelas
-     primero como se indica abajo. Solo al personalizar pregunta un dato cada vez, conservando la regla de
-     literales numéricos. `cors_origenes` y `clerk_issuer_uri` siguen siendo preguntas propias.
-   - No pidas «por texto: 1)… 2)…» ni vuelvas a preguntar lo respondido: di «ya elegiste que `development`
-     construye y despliega» y pide solo lo pendiente. Cada pregunta se entiende por sí sola.
-   - Cada opción explica su efecto. Un ejemplo del proyecto del usuario solo puede presentarse como tal
-     si procede de la detección del paso 3, con archivo y línea. Conserva la recomendación detectada;
-     sin dato previo, distingue el ejemplo de la ficha y el valor de plantilla. No dupliques esa opción
-     con su literal de ejemplo.
-     No ofrezcas valores rechazados, como un entorno sin acciones o `documentacion.url_api: null`, `imagen: ninguna` o un segundo `construir`.
-   - Solo si las respuestas ya dadas, `config/requisitos.yaml` o una regla de combinación de esta guía
-     (por ejemplo, `promover` exige `desplegar: true`) dejan un único valor válido, no lo preguntes:
-     informa el valor y su causa (por ejemplo, «`main.desplegar` queda en `true` porque `promover` lo exige»).
-     Que lo detectado coincida con la plantilla o con el valor por defecto no es una de esas causas:
-     esa clave se pregunta con su bloque completo, como cualquier primera pregunta.
-     Esto no cambia las claves que esta guía manda no preguntar o informar sin preguntar: las de la
-     lista del ítem 1 y las de «no cambiar» del ítem 4, `gestion_usuarios: ninguna` cuando corresponde,
-     `documentacion.modelo_*` y las claves dependientes que se quitan, entre otras indicadas expresamente.
-     Si solo hay un valor real que proponer, el detectado, pregunta en texto, sin herramienta de preguntas,
-     con el bloque completo y esta línea, rellenando valor, archivo y línea con la detección real:
-     «Detectado: `<valor>` (`archivo:línea`). Responde «sí» para conservarlo o escribe otro valor.»
-     Espera su respuesta: nunca hagas una pregunta de una sola opción ni decidas tú. No inventes una
-     segunda opción, no dupliques el valor ni añadas una opción «Other» para salvar el límite de la herramienta.
-   - Si los valores son números (réplicas, puertos), pon en cada opción el literal con su unidad (`1 réplica`, `2 réplicas`) o usa letras; si la respuesta es un número suelto y había opciones, confirma el valor literal antes de registrarlo.
-   - El origen es «detectado», «valor por defecto» o «hay que decidirlo». Cita archivo y línea literal de
-     lo detectado; informa diferencias entre archivos. Para lo no detectado explica dónde acabará el valor.
-     Solo es detectado lo que devuelve el paso 3; un dato de plantilla parecido al del usuario no lo es.
-   - Con herramienta de preguntas, incluye la línea detectada en el resumen de la pregunta. Las opciones
-     son valores reales, sin huecos como `<ruta>`, con la explicación obligatoria en el mismo mensaje.
-   - Para canal de Slack, etiquetas de nodos, `devops.registry`, URLs, orígenes CORS, issuer y referencias
-     a credenciales existentes, pide respuesta libre con el ejemplo neutro de la ficha, nunca opciones
-     derivadas del nombre del proyecto o de la carpeta ni «escribir ruta». Un dato detectado puede
-     proponerse con su evidencia.
-     Excepción explícita: para `devops.entornos.<e>.cors_origenes` y
-     `devops.entornos.<e>.clerk_issuer_uri` del back, también puedes ofrecer reutilizar una respuesta
-     equivalente ya confirmada en esta preparación, con los valores citados y las condiciones del bloque
-     por entorno de abajo. Mantén siempre la alternativa de respuesta libre.
-     Para una credencial nueva de Jenkins puedes ofrecer el ID de ejemplo
-     de la ficha, diciendo «créala en Jenkins con exactamente este ID», o escribir otro ID.
-     Si la respuesta coincide con `proyecto.nombre` o con el nombre de la carpeta en una clave que no es
-     un nombre de proyecto, confirma que ese es el dato real antes de registrarlo. Si falta un dato
-     obligatorio, dilo y espera su respuesta. No cites conversaciones anteriores a esta preparación ni claves inexistentes.
-   - Si una respuesta por «Other» o respuesta libre no elige ninguna de las opciones de la pregunta,
-     aclara cuál aplica antes de registrar el valor. Una ruta no responde si el nodo de Jenkins es esta
-     máquina u otra: pregunta cuál corresponde y conserva la ruta como dato pendiente de atribuir.
-   - Con `null`, `ninguna`, `false` o lista vacía permitida, explica **Cambiarla después**; no inventes
-     `null` para una clave obligatoria.
-   - DevOps (F/H/I/J): presenta **Detectado:** con archivo y línea y propone ese literal.
-     `credBd` → `devops.credencial_bd_pruebas`; `slackChannel` → `devops.slack_canal`;
-     `PIPELINE_JAVA_HOME` → `devops.java_home_nodo`; `curl -L` → `devops.jdk_url`;
-     `ENV JAVA_HOME` → `devops.java_home_contenedor`. H aporta `devops.entornos.{nombre}`;
-     `carpeta` se muestra como contexto y no se escribe en `stack.yaml`.
-     En I, `requests` → `cpu_peticion`/`memoria_peticion`; `limits` → `cpu_limite`/`memoria_limite`.
-     Ignora `ephemeral-storage`. Con varios bloques `resources` (sidecar/initContainer), muestra
-     todos los bloques y pregunta; nunca elijas uno. Los bloques se distinguen por sus líneas.
-     El servicio de `backend.gateway` da `gateway_nodo_puerto`; los demás dan
-     `nodo_puerto_base = nodePort − (puerto de B − 8080)`: `8083` y `31003` → `31000`.
-     Si difieren réplicas, recursos o bases entre servicios del entorno, muestra todos y pregunta.
-     Solo toma `devops.registry` si coincide en todos los deployments; si difiere, muestra y pregunta.
-     `cors_origenes` y `clerk_issuer_uri` no se detectan: ausencia esperada; pregúntalos según la regla de equivalentes confirmados y reutilización por entorno de este paso.
-2. **Los valores de la plantilla son de otro proyecto**: `devops.registry`, URLs, issuer de Clerk, canal de Slack,
-   rutas del JDK, nombre de la base, orígenes CORS, `sonarqube.project_key` del front… Nunca los propongas como si fueran
-   del usuario. Márcalos "hay que decidirlo", salvo que coincidan con lo detectado: esa coincidencia los marca
-   "detectado" en la pregunta, con archivo y línea; no evita preguntarla con su bloque completo.
-3. **Versiones** (`backend.java`, `backend.spring_boot`, la de `next`…): son las versiones **con las que
-   el usuario va a trabajar**, y todo el `.agents` se genera con ellas (plantillas, comprobaciones del
-   preflight, instrucciones para crear servicios). Explícale que:
-   - si ya tiene código, recomienda lo detectado citando la línea (`JavaLanguageVersion.of(N)` e
-     `id 'org.springframework.boot' version 'X'` en los `build.gradle`, `"next": "X"` en `package.json`)
-     y **no menciones Initializr ni crear el proyecto**; si elige otra versión, avisa de `change-version` (paso 5);
-   - solo si no hay servicios o proyecto, son las que elegirá al crearlo (por ejemplo, en Spring
-     Initializr), así que conviene que estén disponibles allí;
-   - `backend.java` es la versión mayor (`26`, no `26.0.1`). La ruta del JDK de tu máquina va en `backend.jdk_ruta_desarrollo`;
-     las del nodo de Jenkins y de la imagen, en `devops.*`; todas de la misma versión mayor.
-   En back pregunta `backend.jdk_ruta_desarrollo`: propone una sola ruta detectada con la fila permitida del paso 3;
-   si hay varias, muestra las diferencias y pide elegir una. Si no hay ninguna, pide la ruta o `null` (no gestionarla).
-   Para buscarla, lista solo nombres con `ls -d <carpeta>/*/` en la máquina del desarrollador; no inventes la ruta.
-   Con `null` no se escribe ni se modifica `org.gradle.java.installations.paths`. Esta clave existe aunque no uses DevOps.
-4. **No preguntes** las claves cuyo comentario dice "no cambiar" (`version_esquema`, `proyecto.stack`,
-   `frontend.framework`, `backend.build`, `base_de_datos.motor`): se quedan como en la plantilla.
-5. **Opciones** (las claves de `config/opciones.yaml`): ofrece solo sus valores permitidos y, para cada
-   uno, su frase de «Si eliges…» de `claves.md`. Por ejemplo, con `devops.infraestructura: ninguna` el
-   proyecto no recibe nada de Jenkins ni de Kubernetes.
-6. **Requisitos entre opciones:** si `config/requisitos.yaml` dice que un valor exige otro (hoy,
-   `gestion_usuarios` distinto de `ninguna` exige `autenticacion: clerk`), díselo al usuario al ofrecer
-   ese valor y no aceptes una combinación que lo incumpla.
-7. **`integraciones.gestion_usuarios`:** tras decidir `autenticacion` donde exista, explica los tres valores:
-   - `ninguna`: sin gestión de usuarios;
-   - `organizaciones`: cada perfil pertenece a una organización de Clerk y se invita a ella;
-   - `aplicacion`: se invita a la aplicación, sin organizaciones.
+- En SQL, lista primero los nombres de notebooks y pregunta cuál contiene datos de prueba.
+  Ese y sus alias no se abren nunca. Si duda, excluye también nombres con `datos`, `seed` o
+  `prueba` (sin distinguir mayúsculas), salvo los que confirme como permitidos. Solo entonces
+  ejecuta G sobre los restantes y completa la detección; nunca sobre los excluidos.
+- Si hay varios locks, pregunta cuál vale. La retirada del sobrante corresponde a una tarea
+  posterior aprobada; no lo borres durante esta preparación.
+- En back, si hay varios pipelines, pregunta cuál ejecuta antes de completar F/H sobre ese
+  archivo. Para las etiquetas pregunta «¿todo en un nodo?»; el formulario pedirá una etiqueta
+  confirmada para las tres funciones o cada etiqueta por separado, según la respuesta.
+  Sin pipeline propone `devops/Jenkinsfile`; cambiar esa ruta no renombra el archivo ni su Script Path.
+- Si reutilizas un stack con `devops.rama_despliegue` y `devops.entorno`, propón convertirlos en
+  una entrada de `devops.entornos` y pregunta por los demás entornos; no decidas tú los valores.
+- Registra comandos fallidos o sin salida y diferencias sin ampliar la lista blanca del paso 3.
+  Si falta `backend.perfil_local`, repite D solo después de que el usuario lo elija, para
+  completar los sufijos detectables. Si cambia la detección después de generar, regenera.
 
-   Con `autenticacion: ninguna`, informa `gestion_usuarios: ninguna` y su causa, sin preguntar.
-   Con módulo existente conserva el modelo detectado; sin módulo recomienda `ninguna` salvo que lo pida.
-   Si activa la gestión, avísale de que debe configurar Clerk con
-   registro restringido (solo por invitación), porque sin roles cualquier usuario con sesión puede
-   administrar; y de que conviene poner el mismo valor en la base, el back y el front, en ese orden.
-   Si elige `ninguna`, dile que puede activarlo más tarde: cambiar el valor en los `stack.yaml`, ejecutar
-   `python3 -I -B .agents/actualizar.py --kit <KIT>` (regeneración del paso 1) y lanzar `.agents/workflows/add-user-management.md`, en el orden base → back → front.
-8. **`backend.group`** (stack `springboot`): el group de los servicios y la raíz de sus paquetes Java
-   (por ejemplo, `com.empresa`). Propón el `group` detectado en los `build.gradle`; si no hay servicios,
-   es "hay que decidirlo" y es el Group que pondrá en Spring Initializr. Solo letras, números, `_` y
-   puntos: sin guiones.
-9. **Nomenclatura** (`nomenclatura.*`): propón lo detectado en el paso 3 y, si no hay nada, el valor
-   recomendado del comentario. Conserva los comodines (`{Entidad}`, `{AliasPascal}`, `{nombre}`). Respeta
-   los valores permitidos que diga el comentario.
-10. **Claves que dependen de otra:** no preguntes una clave que, con lo que ha elegido el usuario, no se
-    usa.
-    - En el `stack.yaml` de la plantilla, el comentario `requerida_con: <condición>` dice cuándo se usa
-      (`=` igual, `!=` distinto, `&&` «y»). Si la condición no se cumple, quita la clave de su
-      `stack.yaml`; si la deja, el generador solo avisa «ya no se usa». Hoy: en el back,
-      `variables_autenticacion` solo con `autenticacion: clerk` y `gestion_usuarios` distinto de
-      `ninguna` (en el front, con `autenticacion: clerk`); `estrategia_fisica_jpa` solo con
-      `persistencia: jpa`; y las de los entornos del punto 16.
-    - Quita también todas las `devops.*` salvo `devops.infraestructura` con `infraestructura: ninguna`, y las
-      claves de Clerk sin Clerk, incluidos issuer general, issuer por entorno y variables de autenticación.
-    Díselo al usuario: al activar esa opción, el generador nombrará las claves que deberá volver a añadir.
-11. **Credenciales:** `integraciones.variables_autenticacion` y cualquier clave cuyo comentario diga
-    "solo NOMBRES" llevan nombres de variables de entorno (`CLERK_SECRET_KEY`), nunca valores. Si una
-    respuesta parece un valor (empieza por `sk_`, `pk_` o `whsec_`, contiene `=` o es larga y aleatoria),
-    no la escribas y pide el nombre. En el back, con `gestion_usuarios: organizaciones`, ofrece añadir
-    `CLERK_DEFAULT_INVITER_USER_ID` (opcional: el invitador por defecto) a la lista de la plantilla.
-12. **SonarQube (back y front):** informa que necesita Java ≥ 21 del PATH y pide permiso para ejecutar `cd "<PROYECTO>" && node .agents/scripts/instalar-sonar-mcp.mjs` en el paso 7.6, después de `validate`: descarga el servidor oficial con huella fijada en `~/.dotagentskit` (licencia SONAR Source-Available License v1.0). Comprueba solo que estén definidas `SONARQUBE_URL` y `SONARQUBE_TOKEN`, sin mostrar ni leer sus valores. Si faltan, pide al usuario exportarlas en el entorno de su herramienta. No preguntes el nombre de un MCP de SonarQube ni su URL para `stack.yaml`; el kit no depende de entradas del agente. Si no autoriza instalar, informa el bloqueo y no lo ejecutes. Un `SONARQUBE_MCP_JAR` propio existente y legible permite usar su instalación.
-    **Otros nombres de MCP** (`mcp.*`, como el de MySQL): son los nombres registrados por el usuario; pregúntaselos sin leer la configuración de sus herramientas.
-13. **`conexiones` (stack `mysql`):** decide si los agentes pueden ejecutar en una base real. Propón `{}`
-    (ninguna) y explica que, si añade una conexión, los pasos que ejecutan en la base podrán usarla. Solo
-    pon una conexión si el usuario lo pide expresamente.
+Estas preguntas no necesitan ficha de clave. Punto de partida y elección de stack no cambian.
 
-    Formato de `{}`: va en la misma línea de la clave (`conexiones: {}`, conservando su comentario), y se
-    quitan solo las líneas `<nombre>: <esquema>` de debajo y se conservan los comentarios. Un `{}` en una línea propia rompe el formato y el script se
-    detiene.
-14. **Listas** (`cors_origenes`, `variables_autenticacion`…): con el formato de la plantilla,
-    `[valor1, valor2]`.
-15. **Open Notebook es obligatorio:** informa que las tareas necesitan su API y modelos configurados; no preguntes si lo tiene funcionando.
-    Pregunta por separado `documentacion.url_api`, `documentacion.variable_password` y `documentacion.timeout_chat`,
-    explicando cada una con su ficha. Los tres `documentacion.modelo_*` quedan en `null` sin preguntar;
-    informa en una línea que existen para fijar modelos más adelante. No leas ni cambies su configuración.
-    Si existe `herramientas.documentacion`, quítala: con `ninguna` se bloquea la generación y con
-    `open-notebook` avisa «ya no se usa».
-    En back quita `sonarqube.project_key_patron` y `devops.jdk_herramienta`; completa `backend.jdk_ruta_desarrollo`; con `jenkins-kubernetes`, también `devops.jenkinsfile` y las tres `devops.nodos.*`.
-16. **`devops.infraestructura` y `devops.entornos`** (back): explica la infraestructura con su ficha.
-    Si elige `jenkins-kubernetes`:
-    Pregunta `devops.jenkinsfile`: propone la ruta detectada por nombres `devops/Jenkinsfile*`; sin archivo, `devops/Jenkinsfile`.
-    Si hay varios, pregunta cuál ejecuta; conservar su ruta evita renombrarlo. Cambiarla no renombra ni actualiza el Script Path de Jenkins.
-    Para `devops.nodos.*`, pregunta primero «¿todo en un nodo?». Si sí, pregunta una etiqueta y úsala en las tres claves;
-    si no, pregunta general, compilacion y docker por separado, proponiendo las etiquetas literales detectadas del pipeline elegido.
-    General hace checkout/gates/despliegue/Slack; compilacion hace build/Sonar; docker construye/publica imágenes.
-    Si la etapa Docker no encuentra el JAR, vuelve a compilar dentro de su propio nodo y ocupa otro ejecutor; con las tres etiquetas iguales, ese nodo necesita al menos tres ejecutores libres. Es la compilación de reserva.
-    Jenkins usa la ruta de `devops.java_home_nodo`; no hace falta configurar un JDK en la administración de Jenkins.
-    Pregunta qué entornos quiere (la plantilla trae `development` y `main`)
-    y, para cada uno, sus claves en el orden de la
-    plantilla. El nombre de la entrada es su carpeta `devops/<nombre>/`. Un entorno solo hace falta si
-    construye o despliega: una rama sin entrada sigue compilando y pasando SonarQube. Explica:
-    - `rama`: exacta o un prefijo `xxx/*`; dos entornos no pueden coincidir con la misma rama;
-    - `imagen`: `construir` (primer entorno: construye y publica), `promover` (entorno posterior:
-      reutiliza la imagen probada; exige `desplegar: true`); como máximo uno construye; `ninguna` no forma una combinación válida.
-      No ofrezcas una entrada sin acciones; elimínala si solo necesitas compilar y analizar esa rama;
-      con `promover`, `desplegar` queda en `true`: infórmalo y no lo preguntes; si otro entorno ya construye, no ofrezcas `construir`.
-    - `desplegar`: con `false`, no preguntes réplicas, recursos, puertos, CORS ni issuer: ese entorno no
-      tiene manifiestos;
-    - `sufijo`: pregúntalo para todos, incluido `development`, con los perfiles detectados del paso 3;
-    - `credencial_kubeconfig`: pregunta compartir/separar y los IDs juntos, con la detección del paso 3; si ya
-      respondió, no repitas. Sin Jenkinsfile, ofrece los IDs de plantilla y di que debe crearlos en Jenkins.
-    - `gateway_nodo_puerto` y `cors_origenes`: solo si hay gateway (`backend.gateway` distinto de `null`);
-    - `clerk_issuer_uri`: el de ese entorno, solo con `autenticacion: clerk`.
-    - Para `devops.entornos.<e>.cors_origenes` y `devops.entornos.<e>.clerk_issuer_uri`, si ya hay una
-      respuesta equivalente confirmada en esta preparación, cita sus valores y la clave de origen:
-      `backend.cors_origenes` / `integraciones.clerk_issuer_uri`, o la del entorno declarado antes en
-      `devops.entornos`. Si hay varias, usa la del entorno anterior y, si no existe, la local. Explica en una
-      línea la diferencia de contexto: la configuración local corresponde al navegador en la máquina del
-      usuario; la del entorno corresponde al front desplegado (para Clerk, su issuer de autenticación).
-      Como excepción a la regla de respuesta libre, ofrece «reutilizar [valores citados]» junto a la
-      respuesta libre solo si se cumplen las condiciones siguientes. CORS requiere una lista no vacía
-      de orígenes HTTP/HTTPS sin ruta ni barra final y que ningún origen sea `localhost`, `127.0.0.1`,
-      `::1` ni una IP privada, en cualquier entorno con `desplegar: true`, incluido el primero.
-      Si alguno lo es, cita los valores y explica que son direcciones locales o privadas que no se
-      proponen para el navegador del front desplegado; pide solo respuesta libre. Para Clerk puedes
-      ofrecer reutilizar el issuer confirmado si es HTTPS sin barra final, sin marcarlo como recomendado.
-      Si los valores no cumplen el formato, pide solo respuesta libre y explica por qué.
-      Mantén las condiciones anteriores: solo entornos con `desplegar: true`, CORS solo con gateway e
-      issuer solo con `autenticacion: clerk`.
-    - Si comparten clúster, avisa del consumo conjunto de réplicas y recursos antes de recomendarlos.
-    - Propón `java_home_contenedor` por la carpeta del tar de `jdk_url` bajo `/opt/` y pide confirmación;
-      si el nombre no permite saberla, pregunta sin descargar ni inventarla. Para `java_home_nodo`, pregunta
-      si `devops.nodos.compilacion` es esta máquina; si lo es, pide la carpeta y lista solo nombres con
-      `ls -d <carpeta>/*/`. Si no lo es, avisa de que la ruta no se puede comprobar desde aquí y pídela tal
-      como existe en ese nodo (debe incluir `bin/javac`).
-    - Pregunta por `devops.credencial_bd_pruebas`: ID de una credencial Jenkins de tipo «Username with
-      password» para inyectar usuario y contraseña de la base de pruebas durante el build (recomienda marcar
-      *Treat username as secret* para que el usuario no salga en el log), o `null` si no quieres inyectarla.
-      Explica que, cuando hay credencial, el nodo de compilación debe definir `DB_HOST_<P>`, `DB_PORT_<P>` y
-      `DB_NAME_<P>` (con `<P>` = perfil local en mayúsculas, por defecto `FEATURE`) en el formato que espera
-      la URL JDBC de la plantilla del perfil. Sin credencial, el build no inyecta esas variables. Varios
-      servicios comparten la misma base de pruebas de ese perfil en el nodo.
-    Con `devops.infraestructura: ninguna` puede activarla después: cambiarla, añadir las claves que pida
-    el generador y regenerar con `python3 -I -B .agents/actualizar.py --kit <KIT>` (paso 1);
-    el siguiente workflow de escritura propone los artefactos con plan aprobado.
-    Si el `stack.yaml` del usuario tiene `devops.rama_despliegue` y `devops.entorno`, propón convertirlos
-    en una entrada de `devops.entornos` y pregúntale por los demás entornos.
+### 4.2 — Preparar y entregar el formulario
 
-17. **`herramientas.codebase_memory`:** `true` exige la CLI `codebase-memory-mcp` instalada; pregunta si la tiene. Si no, propón `false` o este comando para instalar solo el binario, sin ejecutarlo:
-    `curl -fsSL https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh | bash -s -- --skip-config`. El índice es local: se crea una vez por cada copia del repositorio (clon o worktree).
-18. **`api_error.campo_codigo`** (back y front): antes de preguntar, muestra el ejemplo de `claves.md`, un
-    cuerpo de error con y sin código, y para qué sirve; sin manejador, su respuesta define el contrato desde ahora. Recomienda `null` salvo que su API ya publique un
-    código de negocio; se puede activar después.
-19. **`integraciones.autenticacion`:** si elige `ninguna`, dile que puede activarla más tarde: cambiar a
-    `clerk` en `stack.yaml`, regenerar con `python3 -I -B .agents/actualizar.py --kit <KIT>`
-    (paso 1) y lanzar `.agents/workflows/add-authentication.md`
-    (back y front). Si su gateway ya tiene seguridad, ese workflow solo informa y no la toca.
+1. Crea `<TMP>` con `mktemp -d`, fuera de `<PROYECTO>`.
+2. Escribe `<TMP>/detectado.json` con el contrato de `herramientas/formulario.py`: por clave,
+   valor tipado, `archivo:línea` y diferencias cuando existan; en contexto, solo los hechos del
+   paso 3 y las decisiones previas. No atribuyas una línea inventada a un nombre obtenido con
+   `find`. No guardes credenciales ni información de otros proyectos.
+3. Ejecuta:
 
-20. **(solo front) `herramientas.agent_browser`:** pregunta si quiere verificar la feature en el navegador después de la prueba de humo y si tiene preparada la CLI agent-browser y su navegador. Si no quiere o no tiene la CLI, usa `false`; no instales nada. Con `true`, el preflight comprueba la CLI y su diagnóstico local. La app debe apuntar a una API de desarrollo. Con Clerk, la instancia de desarrollo necesita el Test mode y el código por correo; los pasos únicos para preparar el usuario de prueba están en el apartado «Usuario de prueba de Clerk» del manual (no los repitas; indícale dónde están); con la protección contra bots activa, el paso queda `bloqueado` con la acción para el usuario.
+   `python3 -I -B <KIT>/herramientas/formulario.py generar --sources <SOURCES> --detectado <TMP>/detectado.json --salida <TMP>/formulario.html`
+
+4. Si falla, muestra el error y resuélvelo sin modificar las plantillas. Si indica
+   «formulario compilado desactualizado; avisa al mantenedor», detente y avisa: no recompiles
+   ni instales dependencias en el proyecto del usuario.
+5. Dale al usuario la ruta de `<TMP>/formulario.html`. Si tu herramienta permite abrirla,
+   ofrece `xdg-open` u `open` y ejecútalo solo tras su sí. También puede abrir el archivo por su
+   cuenta. Indícale que ninguna opción está marcada, que cada ficha permanece visible y que
+   al final puede copiar las respuestas o descargar `respuestas.json`. Si el portapapeles
+   falla en `file://`, dispone del área de texto de respaldo.
+
+El formulario muestra el glosario antes de las decisiones y sigue las secciones y campos de
+`stack.yaml`; en back y front, autenticación va antes de gestión de usuarios. No pregunta
+`version_esquema`, `proyecto.stack`, `backend.build`, `frontend.framework`, `base_de_datos.motor`
+ni los tres `documentacion.modelo_*`: conserva las constantes y deja los modelos en `null`.
+Informa en una línea que esos modelos opcionales permiten fijarlos más adelante.
+
+Las fijadas por una respuesta o requisito muestran valor y causa, sin pregunta. Una detección
+coincidente con la plantilla no fija nada. Las dependientes inactivas se ocultan y se quitan de
+la configuración final; al reactivar la opción, el generador nombrará las claves por añadir.
+En back y front, con autenticación ninguna, gestión de usuarios queda en ninguna sin preguntar.
+Con infraestructura ninguna se quita toda `devops.*` salvo infraestructura; sin Clerk se
+quitan sus issuer y variables; se respetan todas las `requerida_con`.
+
+El formulario distingue «detectado», «valor por defecto» y «hay que decidirlo». URLs, registry,
+Slack, rutas, nombres de base y claves Sonar de plantilla no se presentan como datos del
+usuario. Conserva las fichas completas, sus ejemplos, el cuerpo de error con y sin código y
+las consecuencias de cada opción. Cada opción permitida lleva párrafo:
+
+- «Si eliges `X`» explica esa opción.
+- «Si conservas …» con ejemplo literal `X` pertenece a `X`. Si no tiene «Si eliges» propio,
+  se muestra como «Si eliges `X`», cuerpo intacto precedido de «Ejemplo de la ficha:».
+- Si lo detectado es `X`, el título es «Si conservas `X`» y la opción lleva **Detectado:** con
+  archivo y línea. Detectar otra opción no elimina el párrafo de `X`.
+- Si falta párrafo para una opción, se muestra «La ficha no explica esta opción; revisa
+  «Para qué se usa»». No inventes su texto.
+- En texto libre, «Si conservas» con literal es un ejemplo, no una opción. Con detección
+  inequívoca se titula «Si conservas `<valor>`» y lleva **Detectado:** con archivo y línea;
+  el cuerpo conserva «Ejemplo de la ficha:». Sin detección, se titula «Si eliges `<ejemplo>`»
+  y el cuerpo lleva «Ejemplo de la ficha:», sin presentarlo como un dato detectado.
+- En «Dónde se ve», los ejemplos llevan «Ejemplo de la ficha:». Solo el paso 3 acredita
+  datos del proyecto y siempre con su evidencia.
+
+Las versiones son aquellas con las que el usuario trabajará. Con código existente se
+recomienda la detectada citando Gradle o package.json y no se habla de crear ni de Initializr;
+sin código, son las de la creación futura. Java es la versión mayor. La ruta de desarrollo,
+la del nodo de Jenkins y la del contenedor son decisiones distintas de la misma mayor.
+Cambiar versiones respecto de lo detectado requiere el aviso de `change-version` del paso 5.
+`backend.group` es el group y la raíz de paquetes Java: propón el detectado en Gradle o
+acuerda uno sin guiones, con letras, números, guiones bajos y puntos, e identificadores Java
+válidos. Sin servicios será el Group de Initializr.
+Nomenclatura conserva los comodines y dominios del comentario; sin detección propone su
+recomendado, sin elegirlo por el usuario.
+
+Gestión de usuarios distingue ninguna (sin módulo), organizaciones (invitación a una organización
+de Clerk) y aplicación (invitación sin organizaciones). Con módulo recomienda conservar el modelo
+detectado; sin módulo recomienda ninguna. Sus requisitos se aplican sin aceptar combinaciones incompatibles.
+
+En SQL se propone `conexiones: {}`; solo se añade una conexión si el usuario lo pide
+expresamente. Los nombres MCP son los que él indica, sin leer configuración de herramientas.
+Open Notebook es obligatorio para las tareas; no preguntes si funciona ni leas su
+configuración. API, nombre de variable password y timeout son decisiones separadas.
+
+### 4.3 — Recibir y validar respuestas
+
+El usuario pega el JSON copiado o indica la ruta del archivo descargado. Guarda ese JSON en
+`<TMP>/respuestas.json`, sin inspeccionar otros archivos. No copies un valor de credencial
+que pegue en el chat: pide su nombre de variable o ID y recuerda rotarlo si era real.
+
+Ejecuta:
+
+`python3 -I -B <KIT>/herramientas/formulario.py validar --sources <SOURCES> --detectado <TMP>/detectado.json --respuestas <TMP>/respuestas.json`
+
+- Salida 2: entrada inválida; muestra el mensaje de stderr y corrige la entrada.
+- Salida 1: hay pendientes; sigue 4.4. Si la única línea es `PENDIENTE huella`, explica que
+  cambió el catálogo, la detección o la app, regenera y pide respuestas del formulario actual.
+- Salida 0: conserva el JSON de `valores`, `quitadas` y `fijadas` y pasa a 4.6.
+
+No declares completas las respuestas por el aspecto del formulario. Python es la autoridad.
+Las respuestas conservan su tipo JSON y anidamiento; las listas no son cadenas de texto.
+
+### 4.4 — Resolver solo los `PENDIENTE` en el chat
+
+Pregunta una decisión por vez y espera respuesta. Sigue las secciones de stack y autenticación
+antes de gestión. Pregunta solo pendientes vigentes, con sus controladoras antes de las
+dependientes; al cambiar una controladora, vuelve a validar antes de preguntar el resto.
+Las únicas agrupaciones son rama/imagen/desplegar de un entorno, compartir/separar credencial
+con sus IDs, y recursos/nodePorts por entorno desplegable. CORS e issuer van por separado.
+Al personalizar recursos, pregunta un dato cada vez. No pidas «por texto: 1)… 2)…» ni repitas
+lo elegido: cita lo decidido y pide lo pendiente.
+
+**No hay pregunta sin explicación.** Antes de cada primera pregunta de clave, lee su ficha
+entera desde `## <clave>` hasta el siguiente encabezado o fin de archivo; en mapas usa
+`{nombre}`. No la cortes por número de líneas. Las marcas del cuerpo no terminan la ficha:
+evalúa sus fragmentos con las respuestas actuales. Conserva todas sus etiquetas literales
+en negrita, listas y párrafos, incluidos **Cambiarla después:** y cada **Si …:**. No inventes
+etiquetas que no tenga. Aplica a sus opciones y ejemplos exactamente las reglas de 4.2,
+incluida la conservación del párrafo de X al detectar otra opción y el aviso de párrafo ausente.
+
+El bloque va en el mismo mensaje que la pregunta, un bloque por cada clave agrupada. Si usas
+herramienta de preguntas, escribe y comprueba primero en ese turno todos esos bloques;
+nunca encadenes la siguiente llamada sin texto previo. Informa antes las nuevas fijadas con
+valor y causa y luego muestra la ficha de la siguiente pregunta. Un aviso o una línea dentro
+de la herramienta no sustituye el bloque. La pregunta resume para qué se usa y cada opción
+explica su consecuencia; con herramienta incluye la línea detectada en el enunciado.
+
+Ofrece solo valores permitidos, sin huecos como `<ruta>`, duplicados ni alternativas
+inventadas. Si solo hay un dato detectado que proponer, pregunta en texto con ficha completa:
+«Detectado: `<valor>` (`archivo:línea`). Responde «sí» para conservarlo o escribe otro valor.»
+No hagas una pregunta de una sola opción ni añadas Other para salvar límites de la herramienta.
+Para números muestra literal y unidad o usa letras; si responde un número suelto y había
+opciones, confirma el literal antes de registrarlo. Si Other o la respuesta libre no decide
+lo preguntado, aclara qué aplica. Una ruta no decide si el nodo es local o remoto.
+
+Una confirmación abreviada solo vale si ya mostraste la ficha: repite el uso y la consecuencia.
+La primera pregunta nunca es una confirmación. Si falta cualquier bloque, muéstralo primero.
+No cites conversaciones anteriores a esta preparación ni claves inexistentes.
+
+Para Slack, nodos, registry, URLs, CORS, issuer e IDs existentes pide libre con ejemplo neutro,
+sin derivarlo del nombre del proyecto o carpeta. Solo propone un dato detectado con evidencia.
+Para credenciales nuevas puedes ofrecer `jenkins-kubeconfig-file` compartida o `kubeconfig-dev`
+y `kubeconfig-main` separadas: «créala en Jenkins con exactamente este ID»; o aceptar otro ID.
+No preguntes primero si ya existen; los IDs confirmados van por entorno. Solo guarda nombres
+de variables, nunca sus valores. Con gestión organizaciones en back ofrece añadir opcionalmente
+`CLERK_DEFAULT_INVITER_USER_ID`. Si parece secreto, no lo copies y pide el nombre.
+
+En DevOps conserva los literales y orígenes F/H/I/J. CredBd, slackChannel, PIPELINE_JAVA_HOME,
+curl y ENV JAVA_HOME corresponden a sus claves de credencial BD, Slack, JDK nodo, URL JDK y
+JDK contenedor; carpeta de H es contexto y ephemeral-storage se ignora. Con varios bloques
+resources muestra todos por líneas y pregunta: no elijas uno. Del servicio gateway toma su
+nodePort; de los demás calcula base = nodePort − (puerto de B − 8080) y enseña el cálculo.
+Si difieren bases, recursos, réplicas o registry, muestra todas las lecturas y pregunta.
+CORS e issuer no se detectan; su ausencia es esperada.
+
+En entornos, la rama es exacta o un prefijo `xxx/*`, sin solaparse con otro entorno.
+Elige los nombres de entorno y sus campos en orden; el nombre es su carpeta `devops/<nombre>/`.
+Construir publica una imagen nueva; promover reutiliza una probada.
+Solo ofrece construir/promover y como máximo un constructor. Promover fija
+desplegar true; informa la causa. Sin desplegar no se preguntan recursos, puertos, CORS ni
+issuer. No mantengas una entrada sin acciones: quítala si esa rama solo compila y analiza.
+Pregunta sufijo para todos, incluido development. CORS y puerto gateway solo con gateway;
+issuer solo con Clerk. Conserva todas las condiciones de despliegue.
+
+Para CORS/issuer de un entorno puedes ofrecer reutilizar una respuesta equivalente ya
+confirmada aquí: cita valores y clave origen; prefiere entorno anterior y, si no, la local.
+Explica local en el navegador del usuario frente al front desplegado/issuer del entorno.
+Conserva libre siempre. Solo ofrece reutilizar CORS no vacío HTTP(S), sin ruta/barra final ni
+localhost, 127.0.0.1, ::1 o IP privada, incluido el primer entorno. Si no cumple, cita por qué
+es local/privado o tiene formato incorrecto y pide libre. El issuer reutilizable es HTTPS
+sin barra final y nunca lleva recomendación automática. No relajes las condiciones de uso.
+
+Con null, ninguna, false o lista vacía permitidos explica **Cambiarla después**; no inventes
+null en una obligatoria. La gestión ninguna y la autenticación ninguna se pueden activar
+después cambiando stack, regenerando y usando respectivamente add-user-management (base →
+back → front) y add-authentication; este último no cambia la seguridad que ya tenga el gateway.
+Con gestión activa avisa registro Clerk solo por invitación y capacidad de administrar sin
+roles. Infraestructura ninguna se activa después añadiendo lo que nombre el generador y
+regenerando; los artefactos los propone un workflow con plan aprobado.
+
+Con cada respuesta actualiza el JSON anidado, conservando la huella actual, y vuelve a
+validar. No preguntes las que ya están resueltas o que se hayan vuelto inactivas. Termina el
+bucle solo con salida 0.
+
+### 4.5 — Sin navegador
+
+Si no hay navegador o el usuario prefiere el chat, escribe exactamente `{}` en respuestas.json
+y ejecuta validar. Este modo no comprueba huella y enumera todas las preguntables potenciales.
+Muestra una vez el glosario antes de la primera pregunta y sigue el mismo bucle 4.4: empieza
+por las controladoras, incorpora la huella actual al guardar la primera respuesta y revalida
+para preguntar solo las activas. No rellenes el resto con valores de plantilla.
+
+### 4.6 — Comprobaciones interactivas después del formulario
+
+Estas comprobaciones no las puede hacer un HTML local. Hazlas también en modo chat:
+
+- Si una respuesta libre distinta de proyecto.nombre coincide con el nombre del proyecto o
+  carpeta, confirma que sea el dato real antes de registrarlo como definitivo.
+- Para JDK desarrollo usa la detección permitida; con varias rutas resuelve diferencias; sin
+  ella pide ruta o null. Para buscar, solo `ls -d <carpeta>/*/` de la carpeta que indique.
+  Null no escribe ni modifica org.gradle.java.installations.paths y vale sin DevOps.
+- Para JDK contenedor propone la carpeta deducible del tar bajo /opt y pide confirmación;
+  si no puedes deducirla, pregunta sin descargar ni inventarla. Pregunta si el nodo de
+  compilación es esta máquina: local, pide carpeta y lista solo nombres; remoto, avisa que no
+  puedes comprobarlo y pide la ruta como existe allí, con bin/javac. Comprueba con el usuario
+  que las tres instalaciones corresponden a la mayor de Java elegida.
+- Si los entornos comparten clúster, avisa el consumo conjunto antes de recomendar recursos.
+  Recuerda las funciones de los nodos: general checkout/gates/despliegue/Slack; compilación
+  build/Sonar; Docker imágenes. La compilación de reserva en el nodo Docker ocupa otro
+  ejecutor; si las tres etiquetas coinciden necesita al menos tres libres. Jenkins usa la
+  ruta JAVA_HOME del nodo sin configurar un JDK en su administración. Cambiar la ruta del
+  Jenkinsfile no lo renombra ni cambia su Script Path.
+- Con credencial BD explica que es un ID Jenkins Username with password y recomienda Treat
+  username as secret. El nodo define DB_HOST_<P>, DB_PORT_<P> y DB_NAME_<P>, P en mayúsculas
+  del perfil local, en el formato JDBC de la plantilla. Los servicios comparten la base de
+  pruebas de ese perfil. Sin credencial no se inyectan esas variables; no pidas sus valores.
+- Con codebase_memory true pregunta si está instalada la CLI codebase-memory-mcp. Si no,
+  ofrece false o muestra, sin ejecutarlo:
+  `curl -fsSL https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh | bash -s -- --skip-config`.
+  El índice es local y se crea por clon o worktree.
+- En back y front informa Java ≥21 del PATH y pide permiso para el instalador de SonarQube
+  del paso 7.6, después de validate: `cd "<PROYECTO>" && node .agents/scripts/instalar-sonar-mcp.mjs`.
+  Descarga el servidor oficial con huella fijada en ~/.dotagentskit, licencia SONAR
+  Source-Available License v1.0. Comprueba solo presencia de SONARQUBE_URL y SONARQUBE_TOKEN,
+  sin mostrar ni leer valores; si faltan pide exportarlas en el entorno de la herramienta.
+  No preguntes nombre MCP ni URL para stack, ni leas configuración del agente. Si no autoriza,
+  informa el bloqueo y no instales. Un SONARQUBE_MCP_JAR propio existente y legible permite
+  usar su instalación. Este permiso no se solicita ni se ejecuta dentro del formulario.
+- En front confirma si quiere verificar la feature tras la prueba de humo y si tiene CLI
+  agent-browser y navegador preparados. Si no quiere o no tiene CLI usa false, sin instalar.
+  True activa preflight de CLI y diagnóstico local. La app debe apuntar a API de desarrollo;
+  con Clerk, instancia de desarrollo, Test mode y código por correo. Remite al apartado
+  «Usuario de prueba de Clerk» del manual para los pasos únicos, sin repetirlos. Protección
+  bots activa deja el paso bloqueado con la acción que debe hacer el usuario.
+- Si una versión elegida difiere de lo detectado conserva el aviso change-version para el
+  paso 5 y el cierre; no cambies código durante la preparación.
+
+Si una comprobación cambia una respuesta, actualiza respuestas.json y valida otra vez hasta
+salida 0. No añadas al stack los permisos ni las respuestas no clave.
+
+### 4.7 — Pasar a revisión
+
+Con salida 0 y las comprobaciones resueltas, sigue en el paso 5 con valores, quitadas y fijadas.
+Muestra la configuración y las causas de los cambios. Al escribirla en el paso 6 conserva
+orden y comentarios: las listas van como `[valor1, valor2]`; conexiones vacío va en la misma
+línea (`conexiones: {}`), quitando solo sus entradas y manteniendo comentarios. Retira las
+heredadas herramientas.documentacion y, en back, sonarqube.project_key_patron y
+devops.jdk_herramienta. Completa JDK desarrollo y, con Jenkins/Kubernetes, pipeline y nodos.
+No escribas estos cambios antes del sí explícito del paso 5. Validar respuestas no sustituye
+la simulación ni las autorizaciones del paso 7.
 
 ## Paso 5 — Revisar con el usuario
 

@@ -28,8 +28,10 @@ Consulta la [tabla de requisitos](manual-usuario.md#requisitos).
 
 1. Clona este repositorio con `git clone <url>`; en la documentación esa ruta se llama `<KIT>`.
 2. Abre tu IA en el workspace de **tu** proyecto y pídele que siga
-   `<KIT>/guia-ia-preparar-proyecto.md`. La guía propone lo que detecta, pide confirmar cada decisión
-   y prepara `.agents/stack.yaml`; con tu confirmación, la IA ejecuta el generador.
+   `<KIT>/guia-ia-preparar-proyecto.md`. La guía presenta un formulario HTML local con las fichas
+   y lo detectado, valida tus respuestas y pregunta por chat solo lo pendiente. Si prefieres
+   trabajar sin navegador, puedes responder todo por chat. Después revisas el stack.yaml y,
+   con tu confirmación, la IA ejecuta el generador.
 3. Sigue el orden de [Qué haces después de generar](manual-usuario.md#qué-haces-después-de-generar):
    prepara el proyecto, revisa y haz el commit indicado, ajusta las versiones y, si `herramientas.codebase_memory`
    es `true`, pide `codebase-memory` antes de `preparar-documentacion`: sin grafo, el cierre de
@@ -46,13 +48,26 @@ los catálogos de workflows y qué hacer cuando el preflight se detiene.
 - `manual-usuario.md`: el manual para personas.
 - `ejemplos/<carpeta del stack>/project.md`: un `project.md` completado para un proyecto ficticio.
 - `checkers/`: validan las plantillas.
+- `herramientas/`: formulario HTML autocontenido, su generador/validador Python y su código fuente React + TypeScript.
 
 ## Para contribuir
 
-Ejecuta los cinco `checkers/check-*.py` desde la raíz con
+Ejecuta los seis `checkers/check-*.py` desde la raíz con
 `python3 -I -B checkers/<checker>.py` (sustituye `<checker>` por el nombre sin `.py`).
 `check-stack.py` necesita PyYAML en el Python del sistema, por ejemplo mediante el paquete
 `python3-yaml`: con `-I` no se carga el site-packages del usuario.
+
+El usuario abre el formulario compilado y usa Python 3 para generar y validar sus respuestas;
+no necesita Node ni npm para ese formulario. Para recompilarlo como mantenedor necesitas
+Node ≥24. Desde herramientas/formulario-app/ ejecuta `npm ci && npm run build` y versiona
+herramientas/formulario.html junto al código y package-lock.json. Las dependencias tienen
+versiones exactas. Comprueba la huella con `python3 -I -B checkers/check-formulario.py`;
+no necesita Node. Mantén REGLAS_GUIA de herramientas/formulario.py junto con el paso 4 de la guía.
+
+Desde la app, `npm run test:logica` prueba la lógica y la presentación; `npm run test:formulario`
+ejecuta la paridad Python/TypeScript, el validador y la generación en proyectos de juguete.
+`npm run test:referencias` comprueba cada cita de REGLAS_GUIA contra la guía vigente.
+Las pruebas trabajan sobre copias temporales y no modifican las plantillas de sources/.
 
 ## Licencia
 

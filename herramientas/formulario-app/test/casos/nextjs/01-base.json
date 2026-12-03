@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "caso": "base",
+  "valores": {
+    "proyecto": {
+      "nombre": "mi-proyecto-front"
+    },
+    "frontend": {
+      "llamadas_api": "navegador",
+      "version": "16.2.10",
+      "gestor_paquetes": "npm",
+      "eslint_config": "eslint.agent.config.mjs",
+      "notificaciones": "react-toastify"
+    },
+    "sonarqube": {
+      "project_key": "mi-proyecto-front"
+    },
+    "integraciones": {
+      "gestion_usuarios": "ninguna",
+      "autenticacion": "clerk",
+      "variables_autenticacion": [
+        "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+        "CLERK_SECRET_KEY",
+        "NEXT_PUBLIC_CLERK_SIGN_IN_URL",
+        "NEXT_PUBLIC_CLERK_SIGN_UP_URL"
+      ]
+    },
+    "herramientas": {
+      "codebase_memory": true,
+      "agent_browser": false
+    },
+    "git": {
+      "rama_base": null
+    },
+    "api_error": {
+      "campo_mensaje": "message",
+      "campo_codigo": null
+    },
+    "nomenclatura": {
+      "controlador_interfaz": "{Entidad}ControllerInterface",
+      "controlador_implementacion": "{Entidad}Controller",
+      "servicio_interfaz": "{Entidad}Service",
+      "servicio_implementacion": "{Entidad}ServiceImpl",
+      "repositorio_interfaz": "{Entidad}ApiRepository",
+      "repositorio_implementacion": "{Entidad}ApiRepositoryImpl",
+      "modelo": "{Entidad}Model",
+      "request": "{Entidad}Request",
+      "response": "{Entidad}Response",
+      "archivo_seccion_ui": "{nombre}-section.tsx"
+    },
+    "documentacion": {
+      "url_api": "http://localhost:5055",
+      "variable_password": null,
+      "timeout_chat": 120
+    },
+    "conexiones": {
+      "datos": "BaseFicticia"
+    }
+  }
+}
