@@ -686,11 +686,11 @@ entregues ese prompt, di qué dato falta y cómo obtenerlo.
    Si aplica el paso 2, prompt: «Sigue `.agents/workflows/preparar-documentacion.md` para completar la
    documentación que falte según su diagnóstico, con las versiones que tenga ahora el código; reutiliza lo ya
    cargado. Muéstrame las fuentes y su revisión y espera mi aprobación antes de cargarlas o asociarlas».
-   Sin el paso 2, prompt: «Sigue `.agents/workflows/preparar-documentacion.md` para preparar documentación de
-   [tecnologías y versiones reales]. Muéstrame las fuentes y su revisión y espera mi aprobación antes de
-   cargarlas o asociarlas».
-   Ningún prompt del cierre enumera versiones de BOM, trenes ni plugins que dependan de otras elegidas;
-   `preparar-documentacion` las obtiene de su diagnóstico.
+   Sin el paso 2, prompt: «Sigue `.agents/workflows/preparar-documentacion.md`
+   para preparar la documentación de todas las tecnologías que detecte su diagnóstico,
+   con las versiones que tiene ahora el código, incluidas, si las hay, las gestionadas
+   por BOM y los trenes. Muéstrame las fuentes y su revisión y espera mi aprobación
+   antes de cargarlas o asociarlas».
 5. Resto según el caso:
    - Back sin servicios: leer `.agents/skills/service-creator/references/servicio-initializr.md` y dar los
      valores reales obtenidos con `cd "<PROYECTO>" && node .agents/scripts/stack.mjs get <clave>`, incluidas las coordenadas

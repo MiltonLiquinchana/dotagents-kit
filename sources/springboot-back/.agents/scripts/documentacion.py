@@ -924,7 +924,8 @@ def _quitar_sufijo_version(nombre):
 
 def nombres_tecnologia(meta, catalog):
     tech = meta['tecnologia']
-    nombres = [tech, catalog['tecnologias'][tech], *ALIAS_TECNOLOGIA.get(tech, [])]
+    nombres = [tech, catalog['tecnologias'][tech], *ALIAS_TECNOLOGIA.get(tech, []),
+               *catalog.get('alias', {}).get(tech, [])]
     vistos, out = set(), []
     for nombre in nombres:
         clave = nombre.casefold()
@@ -951,17 +952,65 @@ def normalizar_nombre_detectado(name):
     return name
 
 
+def motivo_alias(alias):
+    if not isinstance(alias, str):
+        return 'debe ser una cadena'
+    if not 2 <= len(alias) <= 60:
+        return 'debe tener entre 2 y 60 caracteres'
+    if not re.fullmatch(r'[^\W_][\w .+/-]*', alias):
+        return 'forma no admitida'
+    if re.search(r'\d+\.\d+', alias):
+        return 'no admite versiones numéricas'
+    if normalizar_nombre_detectado(alias) != alias.strip():
+        return 'la normalización elimina una versión o un sufijo'
+    return None
+
+
+def normaliza(value):
+    return re.sub(r'[^a-z0-9]', '', value.casefold())
+
+
+def preparar_alias(tech, requested, catalog):
+    current = list(catalog.get('alias', {}).get(tech, []))
+    own = {normaliza(n) for n in nombres_tecnologia({'tecnologia': tech}, catalog)}
+    added, present = [], []
+    for raw in requested or []:
+        reason = motivo_alias(raw)
+        if reason:
+            block('ARGUMENTOS', 'Alias inválido: ' + reason + '.')
+        alias = raw.strip()
+        key = normaliza(alias)
+        if key in own:
+            present.append({'alias': alias, 'estado': 'ya presente'})
+            continue
+        words = re.findall(r'[a-z0-9]+', alias.casefold())
+        for other in catalog['tecnologias']:
+            if other == tech:
+                continue
+            for name in nombres_tecnologia({'tecnologia': other}, catalog):
+                parts = re.findall(r'[a-z0-9]+', name.casefold())
+                if key == normaliza(name):
+                    block('ARGUMENTOS', 'El alias coincide con un nombre de otra tecnología: ' + other + '.')
+                if words and parts and (words[:len(parts)] == parts or parts[:len(words)] == words):
+                    block('ARGUMENTOS', 'El alias colisiona por prefijo con otra tecnología: ' + other + '.')
+        if len(current) >= 6:
+            block('ARGUMENTOS', 'Una tecnología admite como máximo 6 alias, contando los existentes.')
+        current.append(alias)
+        added.append(alias)
+        own.add(key)
+    return current, added, present
+
+
 def tecnologia_compatible(name, meta, catalog):
     if not isinstance(name, str):
         return False
-    normalize = lambda value: re.sub(r'[^a-z0-9]', '', value.casefold())
     base = normalizar_nombre_detectado(name)
-    allowed = {normalize(nombre) for nombre in nombres_tecnologia(meta, catalog)}
+    allowed = {normaliza(nombre) for nombre in nombres_tecnologia(meta, catalog)}
     candidates = [base]
     # Id de plugin con grupo inverso («io.spring.dependency-management» → «dependency-management»).
     if re.fullmatch(r'[a-z][a-z0-9]*(\.[a-z0-9][a-z0-9-]*)+', base):
         candidates.append(base.rsplit('.', 1)[1])
-    return any(normalize(candidate) in allowed for candidate in candidates)
+    return any(normaliza(candidate) in allowed for candidate in candidates)
 
 
 def nombre_de_otra_tecnologia(name, meta, catalog):
@@ -1024,9 +1073,12 @@ def comprobar_correspondencia(text, meta, catalog, kind, confirmed=False):
     aliases = nombres_tecnologia(meta, catalog)
     normalized_text = normalizar_cita(text)
     if not any(re.search(r'(?i)(?<!\w)' + re.escape(name) + r'(?!\w)', normalized_text) for name in aliases):
-        for other, label in catalog['tecnologias'].items():
-            if other != meta['tecnologia'] and any(re.search(r'(?i)(?<!\w)' + re.escape(n) + r'\s+(?:v)?\d+(?:\.\d+)*', normalized_text) for n in (other, label)):
-                block('FUENTE_VERSION_INCOMPATIBLE', 'La fuente acredita otra tecnología o versión incompatible; no se cargó.')
+        for other in catalog['tecnologias']:
+            if other != meta['tecnologia'] and any(
+                    re.search(r'(?i)(?<!\w)' + re.escape(n) + r'\s+(?:v)?\d+(?:\.\d+)*', normalized_text)
+                    for n in nombres_tecnologia({'tecnologia': other}, catalog)):
+                block('FUENTE_VERSION_INCOMPATIBLE',
+                      'La fuente acredita otra tecnología o versión incompatible; no se cargó.')
     found = set()
     for name in aliases:
         for match in re.finditer(r'(?i)(?<!\w)' + re.escape(name) + r'\s+(?:(?!version\b)[^\W\d_]+\s+){0,3}(?:version\s*[:=]?\s*|v)?(\d+(?:\.\d+){0,3})(?!\w|\.\d)', normalizar_cita(text)):
@@ -1284,7 +1336,8 @@ def retirar_catalogo(root, tech, confirmed=False, *, cubierta_por_boot=None, mot
                        or (key == 'dependencias' and d['tipo'] == 'bom_gestionado'))]
         removed = {'tecnologia': tech, 'nombre': project['tecnologias'].pop(tech),
                    'fuentes': [f for f in project.get('fuentes', []) if f['tecnologia'] == tech], 'detectores': detectors,
-                   'dominios_oficiales': project.get('dominios_oficiales', {}).pop(tech, None)}
+                   'dominios_oficiales': project.get('dominios_oficiales', {}).pop(tech, None),
+                   'alias': project.get('alias', {}).pop(tech, None)}
         for key in ('fuentes', 'detectores'):
             project[key] = [item for item in project.get(key, []) if item['tecnologia'] != tech]
         affected, coordinates = [], []
@@ -1308,7 +1361,7 @@ def retirar_catalogo(root, tech, confirmed=False, *, cubierta_por_boot=None, mot
 def validar_catalogo_proyecto(data, base_catalog):
     if not isinstance(data, dict):
         block('CATALOGO_PROYECTO', 'catalogo-proyecto.json debe ser un objeto JSON.')
-    keys_permitidas = {'tecnologias', 'fuentes', 'detectores', 'cubiertas_por_boot', 'agregado_en', 'dominios_oficiales'}
+    keys_permitidas = {'tecnologias', 'fuentes', 'detectores', 'cubiertas_por_boot', 'agregado_en', 'dominios_oficiales', 'alias'}
     for k in data:
         if k not in keys_permitidas:
             block('CATALOGO_PROYECTO', f'catalogo-proyecto.json contiene clave desconocida: {k}')
@@ -1323,6 +1376,19 @@ def validar_catalogo_proyecto(data, base_catalog):
             block('CATALOGO_PROYECTO', f'catalogo-proyecto.json: identificador de tecnología inválido: {t_id}')
         if t_id in base_catalog.get('tecnologias', {}):
             block('CATALOGO_PROYECTO', f'catalogo-proyecto.json: la tecnología "{t_id}" ya está en el catálogo base; no se puede redefinir.')
+
+    aliases = data.get('alias', {})
+    if not isinstance(aliases, dict):
+        block('CATALOGO_PROYECTO', 'catalogo-proyecto.json: "alias" debe ser un objeto.')
+    for tech, names in aliases.items():
+        if tech not in tecs:
+            block('CATALOGO_PROYECTO', 'Los alias solo se declaran para tecnologías del proyecto.')
+        if not isinstance(names, list) or not 1 <= len(names) <= 6:
+            block('CATALOGO_PROYECTO', 'Cada tecnología admite una lista de 1 a 6 alias.')
+        for alias in names:
+            reason = motivo_alias(alias)
+            if reason:
+                block('CATALOGO_PROYECTO', 'Alias inválido: ' + reason + '.')
 
     domains = data.get('dominios_oficiales', {})
     if not isinstance(domains, dict) or any(t not in tecs for t in domains):
@@ -1421,6 +1487,7 @@ def cargar_catalogo(root):
         'detectores': list(base.get('detectores', [])),
         'cubiertas_por_boot': list(base.get('cubiertas_por_boot', []))
     }
+    fusion['alias'] = dict(data.get('alias', {}))
     fusion['dominios_oficiales'] = dict(base.get('dominios_oficiales', {}))
     fusion['dominios_oficiales'].update(data.get('dominios_oficiales', {}))
     fusion['tecnologias'].update(data.get('tecnologias', {}))
@@ -1431,18 +1498,19 @@ def cargar_catalogo(root):
 
 
 def ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, dominios_oficiales=None,
-                    *, cubierta_por_boot=None, motivo=None):
+                    *, cubierta_por_boot=None, motivo=None, aliases_raw=None):
     if cubierta_por_boot is not None:
-        if tech is not None or name is not None or detectors_raw or sources_raw or dominios_oficiales is not None:
-            block('ARGUMENTOS', '--cubierta-por-boot no admite tecnología, nombre, detectores, fuentes ni dominios oficiales.')
+        if tech is not None or name is not None or detectors_raw or sources_raw or dominios_oficiales is not None or aliases_raw:
+            block('ARGUMENTOS', '--cubierta-por-boot no admite tecnología, nombre, detectores, fuentes, dominios oficiales ni alias.')
         return modificar_cubiertas(root, cubierta_por_boot, motivo, confirmed)
     if tech is None or motivo is not None:
         block('ARGUMENTOS', 'Indica --tecnologia para ampliar, o --cubierta-por-boot con --motivo.')
     with bloqueo_agents(root):
-        return _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, dominios_oficiales)
+        return _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, dominios_oficiales, aliases_raw=aliases_raw)
 
 
-def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, dominios_oficiales=None):
+def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, dominios_oficiales=None,
+                      *, aliases_raw=None):
     if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', tech):
         block('ARGUMENTOS', 'El identificador de tecnología debe contener solo letras minúsculas, números y guiones.')
 
@@ -1459,10 +1527,15 @@ def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, d
     else:
         proj_data = {'tecnologias': {}, 'fuentes': [], 'detectores': [], 'cubiertas_por_boot': []}
 
+    if aliases_raw and tech in base_catalog['tecnologias']:
+        block('ARGUMENTOS', 'Los alias del kit se mantienen en el kit.')
     existing_tech = tech in base_catalog['tecnologias'] or tech in proj_data.get('tecnologias', {})
     if existing_tech:
-        if name is not None or detectors_raw or not sources_raw or dominios_oficiales is not None:
-            block('CATALOGO_PROYECTO', 'Para una tecnología existente añade solo fuentes; no se puede redefinir nombre, detectores ni dominios oficiales.')
+        if (name is not None or detectors_raw or not (sources_raw or aliases_raw)
+                or dominios_oficiales is not None):
+            block('CATALOGO_PROYECTO',
+                  'Para una tecnología existente añade solo fuentes o alias del proyecto; '
+                  'no se puede redefinir nombre, detectores ni dominios oficiales.')
         name = base_catalog['tecnologias'].get(tech, proj_data.get('tecnologias', {}).get(tech))
     elif not name or not name.strip() or not detectors_raw or not sources_raw:
         block('ARGUMENTOS', 'Una tecnología nueva requiere nombre, detector y fuentes.')
@@ -1502,6 +1575,8 @@ def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, d
 
     if not existing_tech:
         proposed['tecnologias'][tech] = name.strip()
+    if 'alias' in proj_data:
+        proposed['alias'] = copy.deepcopy(proj_data['alias'])
     if 'dominios_oficiales' in proj_data:
         proposed['dominios_oficiales'] = copy.deepcopy(proj_data['dominios_oficiales'])
 
@@ -1529,6 +1604,16 @@ def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, d
         entry_sources.append(s_copy)
     proposed['fuentes'].extend(entry_sources)
 
+    alias_added, alias_present = [], []
+    if aliases_raw:
+        names_catalog = {
+            'tecnologias': {**base_catalog.get('tecnologias', {}), **proposed['tecnologias']},
+            'alias': proposed.get('alias', {}),
+        }
+        final_aliases, alias_added, alias_present = preparar_alias(tech, aliases_raw, names_catalog)
+        if final_aliases:
+            proposed.setdefault('alias', {})[tech] = final_aliases
+
     validar_catalogo_proyecto(proposed, base_catalog)
 
     old_content = original_bytes.decode('utf-8') if original_bytes is not None else ''
@@ -1549,6 +1634,8 @@ def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, d
             'nombre': name.strip(),
             'detectores': entry_detectors,
             'fuentes': entry_sources,
+            'alias': alias_added,
+            'alias_ya_presentes': alias_present,
             'diff': diff
         }
 
@@ -1577,6 +1664,8 @@ def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, d
         'nombre': name.strip(),
         'detectores': entry_detectors,
         'fuentes': entry_sources,
+        'alias': alias_added,
+        'alias_ya_presentes': alias_present,
         'diff': diff
     }
 
@@ -2608,6 +2697,36 @@ class Client:
                 result = self.finalizar_carga(identifier, meta, entry, record, transformation_id,
                                              url, embed, negative, True, usuario_url, text, revalidar=True)
                 return dict(result, reutilizada=True)
+            latest = next((r for r in reversed(records) if r.get('fuente') == source_id), None)
+            if (revalidar and not user_source and not aportada and latest
+                    and latest.get('version') == meta['version']
+                    and str(latest.get('motivo', '')).startswith('tecnología principal no reconocida')
+                    and 'plazo' not in latest):
+                saved_source = self.fuente_remota(source_id)
+                if digest(self.text(saved_source)) == latest.get('sha256'):
+                    saved_record = dict(latest)
+                    saved_record.update(evidence)
+                    saved_record.update(administrado_por=OWNER, fuente=source_id,
+                                        tipo=entry['tipo'], version=meta['version'], valida=False)
+                    try:
+                        self.comprobar_url_final(saved_source, url)
+                        escanear_contenido(self.text(saved_source))
+                        self.validate_insight(saved_record, saved_source, latest.get('resumen'),
+                                              meta, entry, negative)
+                    except Blocked as error:
+                        saved_record.update(valida=False, motivo=error.code)
+                        self.registro.source(meta, identifier, saved_record, saved_source)
+                        self.note(identifier, 'fuente:' + source_id, saved_record)
+                        raise
+                    self.registro.source(meta, identifier, saved_record, saved_source)
+                    self.note(identifier, 'fuente:' + source_id, saved_record)
+                    return {
+                        'fuente': source_id, 'valida': saved_record['valida'],
+                        'detectadas': saved_record['detectadas'], 'motivo': saved_record['motivo'],
+                        'reutilizada': True, 'revalidacion': 'sin nueva transformación',
+                        'embedded': saved_source.get('embedded') is True,
+                        'embedded_chunks': saved_source.get('embedded_chunks', 0),
+                    }
             if revalidar and not valid:
                 transformation_id, embed = self.preparar_validacion_carga(identifier, meta)
                 record = dict(evidence, administrado_por=OWNER, fuente=source_id,
@@ -3166,6 +3285,7 @@ def main():
     amp.add_argument('--nombre')
     amp.add_argument('--detector', action='append', default=[])
     amp.add_argument('--fuente', action='append', default=[])
+    amp.add_argument('--alias', action='append', default=[])
     amp.add_argument('--dominios-oficiales', help='Lista JSON de reglas host/ruta, solo para tecnología nueva.')
     amp.add_argument('--confirmar', action='store_true')
     ret = commands.add_parser('retirar-catalogo', help='Retirar una tecnología del catálogo del proyecto, o convertirla en cubiertas.')
@@ -3212,7 +3332,7 @@ def ejecutar_orden(args, root, prefix):
             print(json.dumps({'estado': 'ok', 'operacion': args.command, **result}, ensure_ascii=False))
             return 0
         if args.command == 'ampliar-catalogo':
-            result = ampliar_catalogo(root, args.tecnologia, args.nombre, args.detector, args.fuente, args.confirmar, args.dominios_oficiales, cubierta_por_boot=args.cubierta_por_boot, motivo=args.motivo)
+            result = ampliar_catalogo(root, args.tecnologia, args.nombre, args.detector, args.fuente, args.confirmar, args.dominios_oficiales, cubierta_por_boot=args.cubierta_por_boot, motivo=args.motivo, aliases_raw=args.alias)
             print(json.dumps({'estado': 'ok', 'operacion': args.command, 'avisos': [], **result}, ensure_ascii=False))
             return 0
         if args.command == 'retirar-catalogo':

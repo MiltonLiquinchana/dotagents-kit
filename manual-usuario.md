@@ -1063,6 +1063,10 @@ Usa «Ampliar el catálogo del proyecto» para otra librería detectada: aprueba
 el script escribe `.agents/catalogo-proyecto.json`, protegido del generador. No redefine tecnologías
 del catálogo inicial; SQL solo admite añadir fuentes MySQL, no habilitar otro motor.
 
+Las tecnologías del catálogo del proyecto admiten hasta seis alias con
+`ampliar-catalogo --tecnologia ID --alias "NOMBRE"` repetible, mediante vista previa
+y confirmación aprobada; los alias del kit se mantienen en el kit.
+
 Lombok está gestionado por BOM: resuelve su versión con `documentacion.py resolver-bom`, con aprobación.
 En preparar-documentacion se hace antes del notebook; en change-version, después de escribir los builds.
 Si falta una fuente válida, aporta URL HTTPS o archivo público externo: apruebas procedencia y hash;

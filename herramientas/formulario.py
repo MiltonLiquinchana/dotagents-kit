@@ -91,13 +91,54 @@ def hojas(data, prefix=''):
         yield prefix, data
 
 
+def motivo_secreto(valor: str, contexto: bool = False) -> str | None:
+    if not isinstance(valor, str):
+        return None
+    s = valor.strip()
+    if re.search(r'^(?:sk_|pk_|whsec_)', s):
+        return 'prefijo sk_/pk_/whsec_'
+    if SECRETO_LARGO.fullmatch(s):
+        return 'cadena larga tipo token'
+    if not contexto:
+        return 'NOMBRE=valor' if '=' in s else None
+    for nombre, value in re.findall(r'([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\S+)', s):
+        value = value.strip('\"\'.,;:!?()[]{}')
+        if (SECRETO_LARGO.fullmatch(value)
+                or re.search(r'^(?:sk_|pk_|whsec_)', value)
+                or re.search(r'pass|secret|token|key|pwd|credential', nombre, re.I)):
+            return 'NOMBRE=valor con valor de token o nombre de credencial'
+    return None
+
+
 def parece_secreto(value):
     if isinstance(value, str):
-        s = value.strip()
-        return bool(re.search(r'^(?:sk_|pk_|whsec_)', s) or '=' in s or SECRETO_LARGO.fullmatch(s))
+        return motivo_secreto(value) is not None
     if isinstance(value, (list, dict)):
         return any(parece_secreto(v) for v in (value.values() if isinstance(value, dict) else value))
     return False
+
+
+def clave_contexto_publica(clave):
+    if not isinstance(clave, str) or len(clave) > 40 or motivo_secreto(clave):
+        return '<clave omitida>'
+    return clave
+
+
+def primer_secreto_contexto(value, ruta='contexto'):
+    if isinstance(value, str):
+        motivo = motivo_secreto(value, contexto=True)
+        return (ruta, motivo) if motivo else None
+    if isinstance(value, dict):
+        for clave, item in value.items():
+            hallazgo = primer_secreto_contexto(item, ruta + '.' + clave_contexto_publica(clave))
+            if hallazgo:
+                return hallazgo
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            hallazgo = primer_secreto_contexto(item, f'{ruta}[{index}]')
+            if hallazgo:
+                return hallazgo
+    return None
 
 
 def cond(*terms):
@@ -215,8 +256,14 @@ class Catalogo:
             raise ErrorFormulario('detectado.json: se esperan version, stack, contexto y claves')
         allowed = {'hay_codigo', 'nombre_carpeta', 'pipeline_elegido', 'lock_elegido', 'notebooks_excluidos',
             'nodos_compartidos', 'observaciones', 'claves_heredadas'}
-        if set(d['contexto']) - allowed or parece_secreto(d['contexto']):
-            raise ErrorFormulario('detectado.json: contexto inválido o con aspecto de secreto')
+        for clave in d['contexto']:
+            if clave not in allowed:
+                raise ErrorFormulario('detectado.json: contexto: clave no admitida: '
+                                      + clave_contexto_publica(clave))
+        hallazgo = primer_secreto_contexto(d['contexto'])
+        if hallazgo:
+            ruta, motivo = hallazgo
+            raise ErrorFormulario(f'detectado.json: {ruta}: parece un secreto ({motivo})')
         contexto = d['contexto']
         if ('hay_codigo' in contexto and type(contexto['hay_codigo']) is not bool
             or contexto.get('nodos_compartidos') is not None and type(contexto['nodos_compartidos']) is not bool
