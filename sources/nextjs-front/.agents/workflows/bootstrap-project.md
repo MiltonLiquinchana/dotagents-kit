@@ -40,7 +40,7 @@ python3 -I -B .agents/scripts/documentacion.py comprobar-existencia || exit 1
 ### Paso 0: Carpeta de ejecución
 
 1. Crear carpeta de ejecución: `RUN_DIR=".agent-runs/$(date +%Y%m%d-%H%M)-<slug-bootstrap>"` en la raíz del proyecto, nunca en `/tmp`.
-2. Escribir `RUN_DIR/manifest.md` con una fila por paso, igual que `implement-feature.md`.
+2. Escribir `RUN_DIR/manifest.md` con la tabla de fases de `.agents/workflows/references/ejecutar-fase.md` (una fila por paso), igual que `implement-feature.md`.
    La carpeta vive fuera de `.agents/`: los sandboxes de algunas herramientas montan `.agents/` en solo lectura, y los artefactos del bootstrap tendrían que pedir permiso por cada escritura.
 
 Antes de sembrar, enumera los destinos concretos de la inicialización y presenta su plan propuesto con el procedimiento de aprobación por archivo. Esto no autoriza migrar un front avanzado.
@@ -142,6 +142,8 @@ Si el entorno cuenta con una instancia de SonarQube configurada:
 
 ### Paso 6: Preflight completo antes de declarar la entrega lista
 
+Antes del preflight de cierre, comprueba que la tabla de fases de `manifest.md` tiene `ejecución` en cada fila con skill no omitida; `EJECUCION` obliga a repetir el cierre completo.
+
 Ejecuta `bash .agents/scripts/preflight.sh --workflow bootstrap-project --fase cierre --plan RUN_DIR/approved-plan.md` sin omisiones y registra su salida. No declares lista la entrega si falla. Si falta preparación, informa del diagnóstico; los cambios verificados del plan se informan como ARBOL_PLAN; cualquier cambio ajeno deja la entrega pendiente, sin commits automáticos ni ocultar cambios. El control documental inicial no sustituye este cierre completo.
 
 ## Resultado Final
@@ -175,9 +177,13 @@ En la entrada especial, antes del plan, ejecuta `python3 -I -B .agents/scripts/r
 Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
 
 Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
+
+Antes de pedir aprobación, ejecuta `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/plan-propuesto.md --solo-plan`; si falla, corrige la lista según «Lista de archivos del plan» de `ejecutar-fase.md` y repítelo.
 Si la herramienta puede abrir archivos en el editor, abre ese archivo; si no, facilita su ruta como enlace.
 En el chat deja un resumen de 5–10 líneas: qué cambia, cuántos archivos y riesgos, seguido del enlace y la pregunta de aprobación.
 Si el usuario pide ajustes, reescribe ese mismo archivo y explica qué cambió antes de volver a pedir aprobación.
 Al aprobar, forma `approved-plan.md` con el campo o bloque de aprobación que ya exige el consumidor: `aprobacion` con el texto literal del usuario y `fecha` en formato ISO-8601, seguido del contenido de `plan-propuesto.md` copiado sin cambios. Para operaciones destructivas, la aprobación debe nombrar explícitamente la operación, como exige el contrato vigente. «Literal» se refiere al cuerpo del plan, no al bloque de aprobación. `manifest.md` registra el seguimiento y no sustituye al campo de aprobación de `approved-plan.md`.
+
+Antes del preflight de cierre, comprueba que la tabla de fases de `manifest.md` tiene `ejecución` en cada fila con skill no omitida; `EJECUCION` obliga a repetir el cierre completo.
 
 Tras tu commit, repite `bash .agents/scripts/preflight.sh --workflow bootstrap-project --fase cierre --plan RUN_DIR/approved-plan.md`.

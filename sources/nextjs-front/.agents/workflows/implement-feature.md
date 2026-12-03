@@ -4,7 +4,7 @@ description: Orquestador del flujo de cambios de código en Next.js/TypeScript. 
 
 # Implement Feature — Orquestador
 
-> **Ejecución obligatoria de fases:** aplica `.agents/workflows/references/ejecutar-fase.md` en cada paso que asigna una skill. Registra en `manifest.md` todas las revisiones repetidas y cada artefacto movido a `history/`.
+> **Manifest:** registra en `manifest.md` todas las revisiones repetidas y cada artefacto movido a `history/`.
 
 ## Precondición (Paso 0, una sola vez, sin importar la ruta — bloqueante, sin excepciones)
 
@@ -88,6 +88,8 @@ Solo con `herramientas.codebase_memory: true`, resuelve `<proyecto>` con `python
 Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
 
 Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
+
+Antes de pedir aprobación, ejecuta `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/plan-propuesto.md --solo-plan`; si falla, corrige la lista según «Lista de archivos del plan» de `ejecutar-fase.md` y repítelo.
 Si la herramienta puede abrir archivos en el editor, abre ese archivo; si no, facilita su ruta como enlace.
 En el chat deja un resumen de 5–10 líneas: qué cambia, cuántos archivos y riesgos, seguido del enlace y la pregunta de aprobación.
 Si el usuario pide ajustes, reescribe ese mismo archivo y explica qué cambió antes de volver a pedir aprobación.

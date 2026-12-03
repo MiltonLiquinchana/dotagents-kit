@@ -5,7 +5,7 @@ description: Instala gestión de perfiles desde el contrato SQL y entrega el con
 
 # Añadir gestión de usuarios al back
 
-1. Ejecuta `bash .agents/scripts/preflight.sh --workflow add-user-management --fase entrada`, crea RUN_DIR fuera de `.agents/` y manifest con fases, intentos y resultados. Con bloqueo no avances. Recibe del usuario la ruta de contrato SQL; no busques en otro proyecto. Si no hay contrato, el diseño propone nombres recomendados y registra ese supuesto.
+1. Ejecuta `bash .agents/scripts/preflight.sh --workflow add-user-management --fase entrada`, crea RUN_DIR fuera de `.agents/` y `manifest.md` con la tabla de fases de `.agents/workflows/references/ejecutar-fase.md`. Con bloqueo no avances. Recibe del usuario la ruta de contrato SQL; no busques en otro proyecto. Si no hay contrato, el diseño propone nombres recomendados y registra ese supuesto.
 2. Diseño con `microservices-architect`: el plan enumera servicio nuevo, `rootProject.name: <base>-service`, base `user-management` y context-path propuesto `/<base>`, puerto de servicios.py, archivos, procedimientos/DTO, rutas y publicación mínima del gateway. **Advierte en el plan: Clerk debe estar en registro restringido, solo personas invitadas; sin roles cualquier usuario con sesión puede administrar. Sign-up solo acepta invitaciones; el pre-registro no pasa por Clerk.** No implementes roles. Pide aprobación del plan completo y de cada matcher público antes de escribir. Crear, editar, listar y reconciliar exigen JWT.
 <!-- si integraciones.gestion_usuarios=organizaciones -->
 Solo solicitar-acceso, webhook y catálogo mínimo de organizaciones son públicos.
@@ -55,9 +55,11 @@ Antes de aprobar cualquier plan, sigue `.agents/workflows/references/decisiones-
 Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
 
 Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
+
+Antes de pedir aprobación, ejecuta `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/plan-propuesto.md --solo-plan`; si falla, corrige la lista según «Lista de archivos del plan» de `ejecutar-fase.md` y repítelo.
 Si la herramienta puede abrir archivos en el editor, abre ese archivo; si no, facilita su ruta como enlace.
 En el chat deja un resumen de 5–10 líneas: qué cambia, cuántos archivos y riesgos, seguido del enlace y la pregunta de aprobación.
 Si el usuario pide ajustes, reescribe ese mismo archivo y explica qué cambió antes de volver a pedir aprobación.
 Al aprobar, forma `approved-plan.md` con el campo o bloque de aprobación que ya exige el consumidor: `aprobacion` con el texto literal del usuario y `fecha` en formato ISO-8601, seguido del contenido de `plan-propuesto.md` copiado sin cambios. Para operaciones destructivas, la aprobación debe nombrar explícitamente la operación, como exige el contrato vigente. «Literal» se refiere al cuerpo del plan, no al bloque de aprobación. `manifest.md` registra el seguimiento y no sustituye al campo de aprobación de `approved-plan.md`.
 
-`approved-plan.md` no se edita después de aprobarlo salvo con una enmienda aprobada; si el comparador falla por formato, detente y repórtalo.
+`approved-plan.md` no se edita después de aprobarlo salvo con una enmienda aprobada. Si el comparador da «FALLO: faltan archivos declarados», «renombrado no aplicado», «retirada del índice no aplicada» o «falta ruta ignorada/excluida», o el preflight da `PLAN_ARCHIVOS`, sigue el remedio de `PLAN_ARCHIVOS` de `.agents/config/codigos.yaml`; cualquier otro fallo del comparador, detente y repórtalo.

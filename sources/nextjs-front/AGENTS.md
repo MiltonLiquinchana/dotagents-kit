@@ -9,6 +9,7 @@ proyecto). Los marcadores `<clave>` que aparezcan en skills, reglas o workflows 
 - Para inicializar un nuevo proyecto desde cero con la arquitectura base completa, ejecuta el workflow [.agents/workflows/bootstrap-project.md](.agents/workflows/bootstrap-project.md).
 - Para implementar cualquier nueva funcionalidad o corrección en los componentes, sigue estrictamente [.agents/workflows/implement-feature.md](.agents/workflows/implement-feature.md).
 - Todo cambio de código o de artefactos del proyecto (incluido adaptar pipeline, manifiestos o código tras cambiar `stack.yaml`) sigue un workflow. Si el usuario no lo nombra, el agente elige el que corresponde y lo dice antes de empezar; nunca aplica una skill suelta: `implement-microservice-feature` en el back, `implement-feature` en el front o `build-database-feature` en el SQL según el cambio, y los de versión, documentación e incorporación cuando proceda.
+- En cualquier workflow, cada paso que asigna una skill se ejecuta en un agente nuevo, sin el historial de la sesión, y su fila en la tabla de fases de `manifest.md` registra `ejecución`. Solo el agente principal lee, una vez y antes del primer paso, `.agents/workflows/references/ejecutar-fase.md`; un agente lanzado así no lanza otros.
 - Para generar o actualizar notas de conocimiento de ficheros sin implementar cambios de código, sigue [.agents/workflows/knowledge-base.md](.agents/workflows/knowledge-base.md).
 
 ## Reglas globales

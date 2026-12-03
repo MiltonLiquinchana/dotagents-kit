@@ -35,7 +35,7 @@ Invoca `tech-writer`; entrega docs-summary.md, resultados y manifest. Enumera so
 
 ## Transiciones y entrega
 
-Cada fase se ejecuta según `.agents/workflows/references/ejecutar-fase.md`. Valida su artefacto y estado antes de avanzar y registra fase, intento y resultado en manifest.md. `fallo` vuelve a esa misma fase con feedback.md, máximo dos intentos; si se agotan o hay `bloqueado`, detente. Si el fallo de pruebas o revisión exige código, vuelve a propuesta y escritura aprobadas y repite pruebas, gate y revisión. Una ampliación de archivos o dependencias requiere una enmienda aprobada. No hagas commits automáticos.
+Cada fase se ejecuta según `.agents/workflows/references/ejecutar-fase.md`. Valida su artefacto y estado antes de avanzar y registra la fila de la tabla de fases de `manifest.md` según `.agents/workflows/references/ejecutar-fase.md`. `fallo` vuelve a esa misma fase con feedback.md, máximo dos intentos; si se agotan o hay `bloqueado`, detente. Si el fallo de pruebas o revisión exige código, vuelve a propuesta y escritura aprobadas y repite pruebas, gate y revisión. Una ampliación de archivos o dependencias requiere una enmienda aprobada. No hagas commits automáticos.
 
 La entrega enumera archivos realmente modificados, rutas públicas aprobadas, resultados y salidas literales; no da por ejecutadas comprobaciones que no se hayan podido hacer. El usuario configura los valores de las variables fuera de stack.yaml; nunca se solicitan, leen ni publican credenciales.
 
@@ -44,9 +44,11 @@ Antes de aprobar cualquier plan, sigue `.agents/workflows/references/decisiones-
 Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
 
 Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
+
+Antes de pedir aprobación, ejecuta `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/plan-propuesto.md --solo-plan`; si falla, corrige la lista según «Lista de archivos del plan» de `ejecutar-fase.md` y repítelo.
 Si la herramienta puede abrir archivos en el editor, abre ese archivo; si no, facilita su ruta como enlace.
 En el chat deja un resumen de 5–10 líneas: qué cambia, cuántos archivos y riesgos, seguido del enlace y la pregunta de aprobación.
 Si el usuario pide ajustes, reescribe ese mismo archivo y explica qué cambió antes de volver a pedir aprobación.
 Al aprobar, forma `approved-plan.md` con el campo o bloque de aprobación que ya exige el consumidor: `aprobacion` con el texto literal del usuario y `fecha` en formato ISO-8601, seguido del contenido de `plan-propuesto.md` copiado sin cambios. Para operaciones destructivas, la aprobación debe nombrar explícitamente la operación, como exige el contrato vigente. «Literal» se refiere al cuerpo del plan, no al bloque de aprobación. `manifest.md` registra el seguimiento y no sustituye al campo de aprobación de `approved-plan.md`.
 
-`approved-plan.md` no se edita después de aprobarlo salvo con una enmienda aprobada; si el comparador falla por formato, detente y repórtalo.
+`approved-plan.md` no se edita después de aprobarlo salvo con una enmienda aprobada. Si el comparador da «FALLO: faltan archivos declarados», «renombrado no aplicado», «retirada del índice no aplicada» o «falta ruta ignorada/excluida», o el preflight da `PLAN_ARCHIVOS`, sigue el remedio de `PLAN_ARCHIVOS` de `.agents/config/codigos.yaml`; cualquier otro fallo del comparador, detente y repórtalo.

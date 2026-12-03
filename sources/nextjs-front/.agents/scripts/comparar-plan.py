@@ -67,7 +67,7 @@ def operaciones_del_plan(texto):
             if seccion is not None and profundidad > nivel:
                 continue
             enc = titulo.lower()
-            seccion = ('permitida' if "prueba" in enc else 'obligatoria'
+            seccion = ('permitida' if "prueba" in enc or "regenera" in enc else 'obligatoria'
                        if any(p in enc for p in ("archivo", "objeto", "afectados")) else None)
             nivel = profundidad
             if seccion == 'obligatoria':
@@ -160,7 +160,7 @@ def main():
         print(f"FALLO: no existe el plan {args.plan}", file=sys.stderr)
         return 2
     rutas_plan, rutas_pruebas, encabezados = rutas_del_plan(plan.read_text(encoding="utf-8"))
-    if not rutas_plan:
+    if not rutas_plan and not rutas_pruebas:
         if encabezados:
             for titulo in encabezados:
                 print(f"FALLO: la sección `{titulo}` no tiene viñetas con una ruta entre tildes")

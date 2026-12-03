@@ -79,6 +79,10 @@ class SalidaPreflight:
             self.archivo = None
 
 
+class PlanSinArchivos(ValueError):
+    pass
+
+
 class Preflight:
     def __init__(self, agents, data, workflow, phase, stack, data_module):
         self.agents, self.data, self.workflow, self.phase = agents, data, workflow, phase
@@ -248,7 +252,78 @@ class Preflight:
     def strict_blocked(self):
         return any(self.data['codigos'][c]['estricto'] == 'bloqueo' for c, _, _ in self.findings)
 
+    def clasificar_comparador(self, texto):
+        lineas, plan, ajenos = texto.splitlines(), [], []
+        i = 0
+        while i < len(lineas):
+            linea = lineas[i]
+            if linea.startswith('FALLO: faltan archivos declarados'):
+                plan.append(linea); i += 1
+                while i < len(lineas) and lineas[i].startswith('  - '):
+                    plan.append(lineas[i]); i += 1
+                continue
+            if linea.startswith(('FALLO: renombrado no aplicado:',
+                                 'FALLO: retirada del índice no aplicada:',
+                                 'FALLO: falta ruta ')):
+                plan.append(linea)
+            elif linea.startswith('FALLO: hay archivos no declarados'):
+                i += 1
+                while i < len(lineas) and lineas[i].startswith('  - '):
+                    ajenos.append(lineas[i]); i += 1
+                continue
+            i += 1
+        return plan, ajenos
+
+    def control_ejecucion(self):
+        manifest = Path(self.plan).parent / 'manifest.md'
+        try:
+            texto = manifest.read_text(encoding='utf-8')
+        except FileNotFoundError:
+            self.add('EJECUCION', 'manifest.md: ausente'); return
+        except (OSError, UnicodeError):
+            self.add('EJECUCION', 'manifest.md: ilegible'); return
+        lineas = texto.splitlines()
+        cabecera = None
+        for i, linea in enumerate(lineas):
+            if '|' not in linea or i + 1 >= len(lineas):
+                continue
+            separador = lineas[i + 1].strip()
+            if not separador or '-' not in separador or set(separador) - set('|-: '):
+                continue
+            celdas = [c.strip().strip('`').lower() for c in linea.strip().strip('|').split('|')]
+            idx_skill = next((j for j, c in enumerate(celdas) if c.startswith('skill')), None)
+            idx_ejec = next((j for j, c in enumerate(celdas) if c in ('ejecución', 'ejecucion')), None)
+            if idx_skill is None or idx_ejec is None:
+                continue
+            idx_estado = next((j for j, c in enumerate(celdas) if c == 'estado'), None)
+            cabecera = (i, idx_skill, idx_estado, idx_ejec)
+            break
+        if cabecera is None:
+            self.add('EJECUCION', 'manifest.md: sin tabla de fases'); return
+        inicio, idx_skill, idx_estado, idx_ejec = cabecera
+        fallos, cuentan = [], 0
+        for numero, linea in enumerate(lineas[inicio + 2:], start=inicio + 3):
+            if not linea.lstrip().startswith('|'):
+                break
+            celdas = [c.strip() for c in linea.strip().strip('|').split('|')]
+            def celda(indice):
+                return celdas[indice] if indice is not None and indice < len(celdas) else ''
+            skill = celda(idx_skill).strip('`').strip('"').strip()
+            estado = celda(idx_estado).strip('`').strip().lower()
+            if not skill or skill.lower() == 'workflow' or estado == 'omitido':
+                continue
+            cuentan += 1
+            valor = celda(idx_ejec).strip('`').strip()
+            if not re.fullmatch(r'(subagente \(modelo: [^()|]+\)|misma sesi[oó]n)', valor):
+                fallos.append(f'manifest.md:{numero} {skill}')
+        if not cuentan:
+            self.add('EJECUCION', 'manifest.md: sin tabla de fases'); return
+        if fallos:
+            self.add('EJECUCION', '\n'.join(fallos))
+
     def finish(self):
+        if self.phase == 'entrada' and self.workflow and self.workflow != 'preparar-documentacion':
+            print('NOTA [FASES] cada paso con skill: agente nuevo sin historial; anota «ejecución» en su fila de la tabla de fases del manifest (.agents/workflows/references/ejecutar-fase.md)')
         self.volcar_avisos()
         counts = {c: sum(cls == c for _, cls, _ in self.findings) for c in ('bloqueo', 'aviso', 'plan')}
         first = next((c for c, cls, _ in self.findings if cls == 'bloqueo'), 'ninguno')
@@ -485,15 +560,32 @@ class Preflight:
             # Árbol limpio: el plan ya está en el commit del usuario (se comparó antes); no hay nada que comparar.
             rc, result = self.output(self.python('comparar-plan.py', str(Path(self.plan).resolve()))) if estados else (0, '')
             if result: print(result)
-            if rc:
+            ajenos = []
+            comparador_clasificado = False
+            if rc == 1:
+                plan, ajenos_comparador = self.clasificar_comparador(result)
+                if plan:
+                    self.add('PLAN_ARCHIVOS', '\n'.join(plan))
+                if ajenos_comparador:
+                    self.add('ARBOL_SUCIO', 'El working tree contiene cambios ajenos al plan:\n' +
+                             '\n'.join(ajenos_comparador))
+                comparador_clasificado = bool(plan or ajenos_comparador)
+                if not comparador_clasificado:
+                    self.add('PLANTILLA', 'El comparador del plan falló; no se eximen cambios.\n' + result)
+                    ajenos = list(estados)
+            elif rc:
                 self.add('PLANTILLA', 'El comparador del plan falló; no se eximen cambios.\n' + result)
-            ajenos = [row for row in estados if rc or
-                      any(ruta not in self.rutas_plan for ruta in (row['ruta'], row['origen']) if ruta)]
+                ajenos = list(estados)
+            else:
+                ajenos = [row for row in estados
+                          if any(ruta not in self.rutas_plan for ruta in (row['ruta'], row['origen']) if ruta)]
             if ajenos:
                 self.add('ARBOL_SUCIO', 'El working tree contiene cambios ajenos al plan:\n' +
                          '\n'.join(row['estado'] + ' ' + row['ruta'] for row in ajenos))
-            elif estados:
+            elif estados and not comparador_clasificado:
                 self.add('ARBOL_PLAN', 'cambios aprobados pendientes del commit del usuario')
+        if self.plan is not None and self.workflow and self.workflow != 'preparar-documentacion':
+            self.control_ejecucion()
         self.branch('PLANTILLA', lambda: self.stack.estaticos(self, ctx, params))
         self.branch('DOCUMENTACION_GENERAL', self.documentos_locales)
         self.branch('PLANTILLA', lambda: self.registro(ctx))
@@ -584,13 +676,18 @@ def main(argv):
         if p.plan is not None:
             p.comparador = modulo('comparar_plan', agents / 'scripts/comparar-plan.py')
             obligatorias, permitidas, _ = p.comparador.rutas_del_plan(Path(p.plan).read_text(encoding='utf-8'))
-            if not obligatorias:
-                raise ValueError('el plan no declara archivos')
+            if not obligatorias and not permitidas:
+                raise PlanSinArchivos('el plan no declara archivos')
             p.rutas_plan = obligatorias | permitidas
             p.servicios_plan = sorted({ruta.split('/', 1)[0] for ruta in p.rutas_plan if '/' in ruta})
         p.registry = registry
         p.datos_entrada = datos
         return p.ejecutar()
+    except PlanSinArchivos as error:
+        if p:
+            p.add('PLAN_ARCHIVOS', str(error))
+            return p.corta('PLAN_ARCHIVOS')
+        raise
     except (OSError, UnicodeError, ValueError, KeyError, TypeError, AttributeError, SyntaxError, ImportError, NameError) as error:
         if p:
             try:

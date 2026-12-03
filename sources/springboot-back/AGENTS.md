@@ -9,6 +9,7 @@ proyecto). Los marcadores `<clave>` que aparezcan en skills, reglas o workflows 
 - Las skills están en `.agents/skills/<nombre>/SKILL.md`; esa ruta identifica el contenido de la skill cuando un workflow asigna una fase.
 - Para implementar cualquier nueva funcionalidad en los microservicios, sigue estrictamente [.agents/workflows/implement-microservice-feature.md](.agents/workflows/implement-microservice-feature.md).
 - Todo cambio de código o de artefactos del proyecto (incluido adaptar pipeline, manifiestos o código tras cambiar `stack.yaml`) sigue un workflow. Si el usuario no lo nombra, el agente elige el que corresponde y lo dice antes de empezar; nunca aplica una skill suelta: `implement-microservice-feature` en el back, `implement-feature` en el front o `build-database-feature` en el SQL según el cambio, y los de versión, documentación e incorporación cuando proceda.
+- En cualquier workflow, cada paso que asigna una skill se ejecuta en un agente nuevo, sin el historial de la sesión, y su fila en la tabla de fases de `manifest.md` registra `ejecución`. Solo el agente principal lee, una vez y antes del primer paso, `.agents/workflows/references/ejecutar-fase.md`; un agente lanzado así no lanza otros.
 - Para generar o actualizar notas de conocimiento de ficheros sin implementar cambios de código, sigue [.agents/workflows/knowledge-base.md](.agents/workflows/knowledge-base.md).
 
 ## Reglas globales

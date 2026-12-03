@@ -18,16 +18,26 @@ En Codex, `fork_turns: "none"` arranca el subagente sin heredar el historial del
 
 ## Modelo del subagente
 
-El orquestador elige el modelo de cada subagente entre los que ofrece su herramienta. El kit no fija nombres de modelos ni pide al usuario un mapa en stack.yaml. Si la herramienta no permite elegir modelo, se usa el heredado y se registra así.
+El techo es el modelo de la sesión (heredado). El orquestador nunca elige un modelo superior al de la sesión. Si la herramienta no permite elegir modelo, se usa el heredado y se registra así.
 
-Usa el más capaz para análisis de contexto, arquitectura y plan, revisión de código, diagnóstico —incluida la ejecución de pruebas que diagnostica fallos—, DevOps y cualquier fase con acceso a configuración, credenciales o devops/. Un modelo menor solo se admite cuando la fase no tiene ese acceso, no diagnostica y su salida la comprueba después un script o el orquestador, como una escritura desde plantilla con todos sus datos ya resueltos. Ante la duda, usa el más capaz. Un modelo menor obedece peor las reglas; la lectura indebida que motivó esta regla ocurrió en análisis.
+**Heredado** para toda skill que decide: analiza contexto, diseña o planifica, implementa código nuevo, escribe o diagnostica pruebas, revisa, genera DevOps o crea servicios o perfiles. También para toda fase cuyas entradas incluyan configuración: `application*`, `.env*`, `devops/`, build o dependencias.
 
-La tabla orienta por acceso real de la fase y de todas sus entradas, incluido el diff. Casi todas las fases consultan configuración, por lo que el modelo menor tendrá poco uso. Se valida la coherencia de esta elección, no un ahorro por modelos; el ahorro medible corresponde a los lotes y las salidas resumidas.
+**Ligero** (un modelo más ligero de la misma herramienta) solo si la fase ejecuta algo ya decidido y un script o el orquestador comprueba su salida:
 
-| Modelo | Fases y condición |
+- un escritor que aplica un `code-changes*.md` aprobado sin configuración (lo verifican la compilación y el comparador);
+- el que persiste notas de conocimiento.
+
+**Precedencia.** Si una fase cumple las dos condiciones, gana heredado. Ante la duda, heredado. Si la herramienta no deja elegir modelo, también heredado.
+
+**Escalado.** Si la fase ligera falla la validación, se repite una vez con el heredado, en una fila nueva con `iteración` +1. Este escalado no consume los intentos que permite cada workflow.
+
+Un modelo ligero obedece peor las reglas, así que solo se usa donde los scripts ponen las barreras. El ahorro de tokens viene de A; el modelo ligero solo abarata el token.
+
+| Modelo | Skills |
 |---|---|
-| Más capaz | `sql-context-analyzer`, `db-architect`, `performance-optimizer`, `sql-code-reviewer`, `sql-developer`, `sql-test-engineer`, `sql-object-analyzer`, `sql-tech-writer`, `profile-installer`; cualquier fase que consulte conexiones/configuración o diagnostique. |
-| Menor, solo bajo todas las condiciones | `sql-writer` para persistir SQL ya aprobado mediante `nb-edit.py`, con convenciones/destino resueltos, sin configuración y con cotejo posterior por el orquestador; `knowledge-writer` al persistir contexto ya generado bajo la misma restricción. Si necesita consultar stack.yaml o analizar objetos nuevos, el más capaz. |
+| Heredado | `db-architect`, `performance-optimizer`, `profile-installer`, `sql-code-reviewer`, `sql-context-analyzer`, `sql-developer`, `sql-object-analyzer`, `sql-tech-writer`, `sql-test-engineer` |
+| Ligero (solo bajo todas las condiciones) | `sql-writer`, solo para persistir SQL ya aprobado mediante `nb-edit.py`, con convenciones y destino resueltos, sin configuración y con cotejo posterior por el orquestador. |
+| Ligero (solo bajo todas las condiciones) | `knowledge-writer`, solo al persistir notas de contexto ya generado, sin configuración en entradas/código y con salida comprobada por el orquestador. |
 
 ## Mensaje fijo para el subagente
 
@@ -49,12 +59,36 @@ Relee tu salida antes de responder: el `estado` que anuncias es el del frontmatt
 
 Al volver, el orquestador comprueba que el archivo existe y valida su cabecera (`estado`, `entradas_leidas`). El subagente declara qué ficheros de entrada leyó completos; si no leyó alguno, lo indica y la fase no acepta una salida que afirme lo contrario. En un reintento comprueba además que se usó `feedback.md`.
 El estado lo da el **frontmatter del artefacto escrito**, no el mensaje final del subagente. Si el mensaje final y el frontmatter no coinciden, el orquestador relee el artefacto: si está completo y es válido, sigue con el estado del frontmatter y lo anota en el manifest; si no, para e informa al usuario.
-Al validar una fase, el orquestador **cierra su subagente** para que no quede activo consumiendo contexto: en Codex, `close_agent` (o `interrupt_agent` si sigue ejecutando). Antes del `git commit`, comprueba que no queda ningún subagente activo: en Codex, `list_agents`.
-En `manifest.md`, cada fase deja `ejecución:` antes de validarla, con uno de estos tres valores: `subagente (modelo: <nombre>)`, si el orquestador eligió el modelo; `subagente (modelo: heredado)`, si la herramienta no permite elegir; o `misma sesión`, solo según «## Sin subagentes (último recurso)». No anotes subagente si no lo lanzaste. Una fase sin `ejecución:` no se valida.
+Al validar una fase, el orquestador **cierra su subagente** para que no quede activo consumiendo contexto. Ciérralo si la herramienta lo permite (en Codex, `close_agent`; `interrupt_agent` si sigue ejecutando); si no lo permite, comprueba con `list_agents` que terminó y anótalo en el manifest. Antes del `git commit`, comprueba que no queda ningún subagente activo.
+En `manifest.md`, cada paso con skill deja una fila de la tabla de fases (`| paso | skill o "workflow" | entradas | salida | estado | ejecución | iteración |`). La columna `ejecución` lleva `subagente (modelo: <nombre>)`, si el orquestador eligió el modelo; `subagente (modelo: heredado)`, si la herramienta no permite elegir; o `misma sesión`, solo según «## Sin subagentes (último recurso)». Una fase sin `ejecución` no se valida. Un paso omitido lleva `estado` `omitido` y no necesita `ejecución`. Un reintento o un escalado (D) añade una fila con `iteración` +1. El preflight de cierre lo comprueba. No anotes subagente si no lo lanzaste.
+
+## Lista de archivos del plan
+
+`comparar-plan.py` solo lee las viñetas de las secciones de archivos. Redacta el plan para que la lista sea verificable:
+
+- **Sección de archivos.** Su título contiene, en minúsculas, `archivo`, `objeto` o `afectados`.
+- **Viñetas.** Cada viñeta lleva la ruta entre comillas invertidas como primera cita. Esa ruta debe pasar `es_ruta`: una carpeta no cuenta, y una viñeta cuya primera cita no es ruta se ignora en silencio.
+- **Renombre.** `` `origen` → `destino` `` (o `->`). **Retirada del índice:** `git rm --cached` con la ruta.
+- **Solo rutas que cambiarán.** Una ruta escrita en un párrafo no cuenta.
+- **Secciones aparte.** `## Sin cambios` (o la actual `## Artefactos DevOps sin cambios`) y `## Archivos que se regeneran` van al mismo nivel que la sección de archivos o por encima; un encabezado más profundo queda dentro de ella y sigue siendo obligatorio. `## Sin cambios` no lleva en el título `archivo`, `objeto`, `afectados`, `prueba` ni `regenera`; `## Archivos que se regeneran` lleva `regenera`.
+- **Títulos mixtos prohibidos.** El título de la sección de archivos nunca contiene `regenera` ni `prueba`: la volvería permitida entera y se perderían los «faltan».
+- **URL y evidencia.** No van dentro de esas secciones. Si van, no llevan comillas invertidas, porque una URL así cuenta como ruta.
+
+Ejemplo:
+
+````markdown
+## Archivos a crear o modificar
+- `src/Feature.java` — crear.
+- `docs/viejo.md` → `docs/nuevo.md` — renombrar.
+## Sin cambios
+- `devops/Jenkinsfile` — se verifica, no se escribe.
+## Archivos que se regeneran
+- `package-lock.json` — puede quedar idéntico.
+````
 
 ## Sin subagentes (último recurso)
 
-Si la herramienta no tiene ninguna forma de lanzar subagentes, la fase se ejecuta en la misma sesión con las mismas reglas: leer solo sus entradas, escribir solo su salida y anotar `ejecución: misma sesión` en el manifest. Nunca se elige este modo por comodidad.
+Si la herramienta no tiene ninguna forma de lanzar subagentes, la fase se ejecuta en la misma sesión con las mismas reglas: leer solo sus entradas, escribir solo su salida y anotar `misma sesión` en la columna `ejecución` de su fila. Nunca se elige este modo por comodidad.
 
 ## Comandos que pueden pedir permiso
 
