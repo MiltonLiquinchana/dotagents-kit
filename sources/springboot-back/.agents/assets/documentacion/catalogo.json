@@ -194,7 +194,7 @@
   ],
   "cubiertas_por_boot": [
     {
-      "prefijo": "org.springframework.boot:spring-boot-starter-"
+      "prefijo": "org.springframework.boot:"
     }
   ],
   "dominios_oficiales": {

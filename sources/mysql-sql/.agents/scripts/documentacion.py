@@ -1216,7 +1216,51 @@ def validar_url_fuente(url_str, sin_version=False):
                 block('CATALOGO_PROYECTO', f'URL de fuente inválida: contiene credenciales en parámetros ({token}).')
 
 
-def validar_cubiertas(data, base):
+def entradas_heredadas(data, base):
+    if not isinstance(data, dict):
+        return ()
+    prefixes = [c['prefijo'] for c in base.get('cubiertas_por_boot', [])]
+    result = []
+    for key, kind, fields in (
+            ('cubiertas_por_boot', 'cubierta', ('prefijo',)),
+            ('detectores', 'detector', ('identificador', 'prefijo'))):
+        entries = data.get(key, [])
+        if not isinstance(entries, list):
+            continue  # El validador conserva el error de esquema.
+        for entry in entries:
+            if isinstance(entry, dict) and any(
+                    isinstance(entry.get(field), str) and
+                    entry[field].startswith(prefix)
+                    for field in fields for prefix in prefixes):
+                result.append((kind, entry))
+    return tuple(result)
+
+
+def es_heredada(entry, heredadas):
+    return any(entry is previous for _, previous in heredadas)
+
+
+def avisos_heredadas(heredadas):
+    return [
+        (f'La cubierta «{entry["prefijo"]}» del catálogo del proyecto ya la incluye el catálogo base y no tiene efecto; se quitará en la próxima ampliación o retirada del catálogo.'
+         if kind == 'cubierta' else
+         f'La tecnología «{entry["tecnologia"]}» del catálogo del proyecto queda cubierta por Spring Boot en el catálogo base; retírala con retirar-catalogo --tecnologia {entry["tecnologia"]}, quitando antes sus vínculos con asociar --quitar.')
+        for kind, entry in heredadas
+    ]
+
+
+def sin_cubiertas_heredadas(project, heredadas):
+    result = dict(project)
+    if 'cubiertas_por_boot' in result:
+        result['cubiertas_por_boot'] = [
+            c for c in result['cubiertas_por_boot']
+            if not any(kind == 'cubierta' and c is previous
+                       for kind, previous in heredadas)
+        ]
+    return result
+
+
+def validar_cubiertas(data, base, *, heredadas=()):
     cubiertas = data.get('cubiertas_por_boot', [])
     if not isinstance(cubiertas, list):
         block('CATALOGO_PROYECTO', 'catalogo-proyecto.json: "cubiertas_por_boot" debe ser una lista.')
@@ -1231,6 +1275,10 @@ def validar_cubiertas(data, base):
         pref = covered['prefijo']
         for previous, origin in existing:
             other = previous['prefijo']
+            if origin == 'base' and pref.startswith(other):
+                if es_heredada(covered, heredadas):
+                    continue
+                block('CUBIERTA_SOLAPADA', f'La cubierta «{pref}» ya la cubre el catálogo base («{other}»); no hace falta añadirla; no se ha cambiado el catálogo.')
             if pref.startswith(other) or other.startswith(pref):
                 cubierta_solapada(pref, other, origin)
         for d in detectors:
@@ -1238,11 +1286,13 @@ def validar_cubiertas(data, base):
             if (ident and ident.startswith(pref)) or (dpref and (pref.startswith(dpref) or dpref.startswith(pref))):
                 cubierta_solapada(pref, ident or dpref, 'base' if d in base.get('detectores', []) else 'del proyecto')
         existing.append((covered, 'del proyecto'))
-    # También se rechaza añadir detectores contra cubiertas del base o del proyecto.
     for d in data.get('detectores', []):
         ident, pref = d.get('identificador'), d.get('prefijo')
         for covered, origin in existing:
             other = covered['prefijo']
+            if origin == 'base' and es_heredada(d, heredadas) and (
+                    (ident and ident.startswith(other)) or (pref and pref.startswith(other))):
+                continue
             if (ident and ident.startswith(other)) or (pref and (pref.startswith(other) or other.startswith(pref))):
                 cubierta_solapada(ident or pref, other, origin)
 
@@ -1251,7 +1301,7 @@ def cubierta_solapada(entry, existing, origin):
     block('CUBIERTA_SOLAPADA', f'La entrada «{entry}» se solapa con «{existing}» del catálogo {origin}; no se ha cambiado el catálogo.')
 
 
-def preparar_cubiertas(base, project, coordinates, reason, inventory):
+def preparar_cubiertas(base, project, coordinates, reason, inventory, *, heredadas=()):
     if 'cubiertas_por_boot' not in base:
         block('ARGUMENTOS', '--cubierta-por-boot solo para proyectos Spring Boot.')
     if not isinstance(reason, str) or not reason.strip():
@@ -1266,7 +1316,7 @@ def preparar_cubiertas(base, project, coordinates, reason, inventory):
         if not matches:
             block('NO_DEL_BOM', f'La coordenada «{coordinate}» no aparece como del_bom en el inventario de ningún servicio; no se añade la cubierta.')
         project.setdefault('cubiertas_por_boot', []).append({'prefijo': coordinate, 'motivo': reason.strip()})
-        validar_cubiertas(project, base)
+        validar_cubiertas(project, base, heredadas=heredadas)
         affected.update(matches)
     return sorted(affected)
 
@@ -1279,12 +1329,17 @@ def leer_catalogo_editable(root):
         project = json.loads(raw.decode('utf-8')) if raw is not None else {'tecnologias': {}, 'fuentes': [], 'detectores': [], 'cubiertas_por_boot': []}
     except (ValueError, UnicodeError):
         block('CATALOGO_PROYECTO', 'catalogo-proyecto.json existente es ilegible; corrígelo antes de modificarlo.')
-    validar_catalogo_proyecto(project, base)
-    return base, project, raw
+    heredadas = entradas_heredadas(project, base)
+    validar_catalogo_proyecto(project, base, heredadas=heredadas)
+    return base, project, raw, heredadas
 
 
-def guardar_catalogo_editado(root, project, original, confirmed, result):
+def guardar_catalogo_editado(root, project, original, confirmed, result, *, heredadas=()):
     path = root / 'catalogo-proyecto.json'
+    project = sin_cubiertas_heredadas(project, heredadas)
+    result = {**result, 'avisos': avisos_heredadas(heredadas)}
+    if 'cubiertas_por_boot' in result:
+        result['cubiertas_por_boot'] = project.get('cubiertas_por_boot', [])
     payload = json.dumps(project, ensure_ascii=False, indent=2) + '\n'
     diff = ''.join(difflib.unified_diff((original.decode('utf-8') if original is not None else '').splitlines(True),
                                       payload.splitlines(True), fromfile='catalogo-proyecto.json' if original is not None else '/dev/null',
@@ -1305,20 +1360,21 @@ def guardar_catalogo_editado(root, project, original, confirmed, result):
 
 def modificar_cubiertas(root, coordinate, reason, confirmed):
     with bloqueo_agents(root):
-        base, project, raw = leer_catalogo_editable(root)
+        base, project, raw, heredadas = leer_catalogo_editable(root)
         # Rechazar el stack antes de lanzar su inventario.
         if 'cubiertas_por_boot' not in base:
             block('ARGUMENTOS', '--cubierta-por-boot solo para proyectos Spring Boot.')
-        affected = preparar_cubiertas(base, project, [coordinate], reason, inventario_local(root))
-        validar_catalogo_proyecto(project, base)
+        affected = preparar_cubiertas(base, project, [coordinate], reason,
+                                     inventario_local(root), heredadas=heredadas)
+        validar_catalogo_proyecto(project, base, heredadas=heredadas)
         return guardar_catalogo_editado(root, project, raw, confirmed, {
             'servicios': affected, 'cubiertas_por_boot': project['cubiertas_por_boot'],
-            'mensaje': 'La entrada queda fuera del cotejo documental para las dependencias del_bom que coincidan. Servicios afectados: ' + ','.join(affected) + '. El inventario no identifica qué BOM fija su versión; verifica el criterio del workflow antes de aprobar.'})
+            'mensaje': 'La entrada queda fuera del cotejo documental para las dependencias del_bom que coincidan. Servicios afectados: ' + ','.join(affected) + '. El inventario no identifica qué BOM fija su versión; verifica el criterio del workflow antes de aprobar.'}, heredadas=heredadas)
 
 
 def retirar_catalogo(root, tech, confirmed=False, *, cubierta_por_boot=None, motivo=None):
     with bloqueo_agents(root):
-        base, project, raw = leer_catalogo_editable(root)
+        base, project, raw, heredadas = leer_catalogo_editable(root)
         if tech in base.get('tecnologias', {}):
             block('CATALOGO_BASE', f'La tecnología «{tech}» pertenece al catálogo base y no se puede retirar del catálogo del proyecto; no se ha cambiado nada.')
         if tech not in project.get('tecnologias', {}):
@@ -1343,22 +1399,27 @@ def retirar_catalogo(root, tech, confirmed=False, *, cubierta_por_boot=None, mot
         affected, coordinates = [], []
         if cubierta_por_boot is not None:
             coordinates = [c.strip() for c in cubierta_por_boot.split(',')]
-            affected = preparar_cubiertas(base, project, coordinates, motivo, inventory)
+            affected = preparar_cubiertas(base, project, coordinates, motivo,
+                                         inventory, heredadas=heredadas)
         elif motivo is not None:
             block('ARGUMENTOS', '--motivo requiere --cubierta-por-boot al retirar.')
-        missing = sorted({name + ':' + str(item.get('coordenada') or item.get('id') or item.get('nombre'))
-                          for name, item in used if item.get('estado') != 'del_bom' or not any(
-                              item.get('coordenada', '').startswith(c) for c in coordinates)})
+        covered_prefixes = coordinates + [c['prefijo'] for c in base.get('cubiertas_por_boot', [])]
+        missing = sorted({
+            name + ':' + str(item.get('coordenada') or item.get('id') or item.get('nombre'))
+            for name, item in used
+            if item.get('estado') != 'del_bom' or not any(
+                item.get('coordenada', '').startswith(c) for c in covered_prefixes)
+        })
         if missing:
             block('EN_USO', f'La tecnología «{tech}» sigue en uso en {", ".join(missing)}; retirarla dejaría dependencias fuera del control documental. La conversión con --cubierta-por-boot debe cubrir todos esos usos; no se ha cambiado el catálogo.')
-        validar_catalogo_proyecto(project, base)
+        validar_catalogo_proyecto(project, base, heredadas=heredadas)
         return guardar_catalogo_editado(root, project, raw, confirmed, {
             'retirada': removed, 'servicios': affected, 'cubiertas': coordinates,
             'mensaje': 'No se modifican resoluciones_bom, notebooks ni historial.' +
-                       (' La entrada queda fuera del cotejo documental para las dependencias del_bom que coincidan.' if coordinates else '')})
+                       (' La entrada queda fuera del cotejo documental para las dependencias del_bom que coincidan.' if coordinates else '')}, heredadas=heredadas)
 
 
-def validar_catalogo_proyecto(data, base_catalog):
+def validar_catalogo_proyecto(data, base_catalog, *, heredadas=()):
     if not isinstance(data, dict):
         block('CATALOGO_PROYECTO', 'catalogo-proyecto.json debe ser un objeto JSON.')
     keys_permitidas = {'tecnologias', 'fuentes', 'detectores', 'cubiertas_por_boot', 'agregado_en', 'dominios_oficiales', 'alias'}
@@ -1466,7 +1527,7 @@ def validar_catalogo_proyecto(data, base_catalog):
                 if pref and b_pref and (pref.startswith(b_pref) or b_pref.startswith(pref)):
                     block('CATALOGO_PROYECTO', f'catalogo-proyecto.json: el prefijo de detector "{pref}" choca con el catálogo base.')
 
-    validar_cubiertas(data, base_catalog)
+    validar_cubiertas(data, base_catalog, heredadas=heredadas)
 
 
 def cargar_catalogo(root):
@@ -1480,7 +1541,8 @@ def cargar_catalogo(root):
         data = json.loads(raw)
     except (OSError, ValueError):
         block('CATALOGO_PROYECTO', 'catalogo-proyecto.json es ilegible o no es JSON válido; revisa el archivo.')
-    validar_catalogo_proyecto(data, base)
+    heredadas = entradas_heredadas(data, base)
+    validar_catalogo_proyecto(data, base, heredadas=heredadas)
     fusion = {
         'tecnologias': dict(base.get('tecnologias', {})),
         'fuentes': list(base.get('fuentes', [])),
@@ -1492,8 +1554,11 @@ def cargar_catalogo(root):
     fusion['dominios_oficiales'].update(data.get('dominios_oficiales', {}))
     fusion['tecnologias'].update(data.get('tecnologias', {}))
     fusion['fuentes'].extend(data.get('fuentes', []))
-    fusion['detectores'].extend(data.get('detectores', []))
-    fusion['cubiertas_por_boot'].extend(data.get('cubiertas_por_boot', []))
+    fusion['detectores'].extend(
+        d for d in data.get('detectores', []) if not es_heredada(d, heredadas))
+    fusion['cubiertas_por_boot'].extend(
+        c for c in data.get('cubiertas_por_boot', []) if not es_heredada(c, heredadas))
+    fusion['avisos_catalogo'] = avisos_heredadas(heredadas)
     return fusion
 
 
@@ -1526,6 +1591,10 @@ def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, d
             block('CATALOGO_PROYECTO', 'catalogo-proyecto.json existente es ilegible; corrígelo antes de ampliarlo.')
     else:
         proj_data = {'tecnologias': {}, 'fuentes': [], 'detectores': [], 'cubiertas_por_boot': []}
+
+    heredadas = entradas_heredadas(proj_data, base_catalog)
+    validar_catalogo_proyecto(proj_data, base_catalog, heredadas=heredadas)
+    avisos = avisos_heredadas(heredadas)
 
     if aliases_raw and tech in base_catalog['tecnologias']:
         block('ARGUMENTOS', 'Los alias del kit se mantienen en el kit.')
@@ -1614,7 +1683,8 @@ def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, d
         if final_aliases:
             proposed.setdefault('alias', {})[tech] = final_aliases
 
-    validar_catalogo_proyecto(proposed, base_catalog)
+    validar_catalogo_proyecto(proposed, base_catalog, heredadas=heredadas)
+    proposed = sin_cubiertas_heredadas(proposed, heredadas)
 
     old_content = original_bytes.decode('utf-8') if original_bytes is not None else ''
     new_content = json.dumps(proposed, ensure_ascii=False, indent=2) + '\n'
@@ -1636,6 +1706,7 @@ def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, d
             'fuentes': entry_sources,
             'alias': alias_added,
             'alias_ya_presentes': alias_present,
+            'avisos': avisos,
             'diff': diff
         }
 
@@ -1666,6 +1737,7 @@ def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, d
         'fuentes': entry_sources,
         'alias': alias_added,
         'alias_ya_presentes': alias_present,
+        'avisos': avisos,
         'diff': diff
     }
 
@@ -1770,7 +1842,7 @@ class Registro:
     def check(self, data=None, usages=None):
         data = self.read() if data is None else data
         usages = self.usages(data) if usages is None else usages
-        errors, warnings = [], []
+        errors, warnings = [], list(self.catalog.get('avisos_catalogo', []))
         required = self.catalog['tecnologias']
         prepare = 'lanza .agents/workflows/preparar-documentacion.md.'
         if not self.path.exists() and any(t in required for ts in usages.values() for t in ts):
