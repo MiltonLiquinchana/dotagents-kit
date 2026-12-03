@@ -22,7 +22,7 @@ Una orden de lote con `--todos` o `--servicios` es una sola orden. La prohibici�
 
 3. **Plan de documentación y citas (antes de escribir builds).**
    - Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
-   - Para las versiones **literales de destino** aprobadas en la tabla (JDK, Spring Boot, plugins y dependencias con versión literal): prepara y carga documentación con `.agents/workflows/preparar-documentacion.md`, invocado con la excepción de change-version (versiones de destino aprobadas, no las del inventario actual) solo para `preparar` y `cargar`, nunca para `asociar`. Todas las URL, asociaciones, archivos y reactivaciones requieren aprobación.
+   - Para las versiones **literales de destino** aprobadas en la tabla (JDK, Spring Boot, plugins y dependencias con versión literal): prepara y carga documentación con `.agents/workflows/preparar-documentacion.md`, invocado con la excepción de change-version (versiones de destino aprobadas, no las del inventario actual) solo para `preparar` y `cargar`, nunca para `asociar`. Todas las URL, asociaciones, archivos y reactivaciones requieren aprobación. Ante `PLAZO`, repite una sola vez la misma orden `cargar` ya aprobada, con todos sus flags, sin añadir `--revalidar` y sin pedir otra aprobación; si vuelve a fallar, detente e informa el motivo.
    - Obtén citas de compatibilidad con `python3 -I -B .agents/scripts/documentacion.py preguntar TECNOLOGIA PREGUNTA --version V` y regístralas en el plan como `datos_verificados` (Spring Boot con Java: B14). Si falta concretar una URL, se aprueba como enmienda del mismo plan antes de cargarla.
    - Para Gradle/Java cita `.agents/config/gradle-java.json`: registra en el plan su `fuente`, `verificado` y el mínimo de `minimos` para ejecutar Gradle. Gradle se respalda con esa tabla, sin preparar, cargar ni asociar documentación de Gradle en el catálogo; esta compatibilidad queda exceptuada de la ampliación genérica indicada abajo.
    - Las tecnologías con `bom_propiedad` (Lombok; con gateway, Spring Cloud Gateway) cuya versión real depende del build se documentan **después** de escribir.
@@ -93,7 +93,7 @@ Los avisos DevOps del registro solo van a pendientes con su remedio; este workfl
 
 Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
 
-Antes de pedir aprobación, ejecuta `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/plan-propuesto.md --solo-plan`; si falla, corrige la lista según «Lista de archivos del plan» de `ejecutar-fase.md` y repítelo.
+Antes de pedir aprobación, ejecuta `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/plan-propuesto.md --solo-plan`; si falla o da `AVISO: viñeta ignorada`, corrige la lista según «Lista de archivos del plan» de `ejecutar-fase.md` y repítelo.
 Si la herramienta puede abrir archivos en el editor, abre ese archivo; si no, facilita su ruta como enlace.
 En el chat deja un resumen de 5–10 líneas: qué cambia, cuántos archivos y riesgos, seguido del enlace y la pregunta de aprobación.
 Si el usuario pide ajustes, reescribe ese mismo archivo y explica qué cambió antes de volver a pedir aprobación.

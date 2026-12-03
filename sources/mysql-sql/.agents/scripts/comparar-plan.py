@@ -47,6 +47,8 @@ VINETA = re.compile(r"^\s*(?:[-*]|\d+\.)\s")
 
 def es_ruta(ruta):
     """Decide si el texto entre tildes de una viñeta cuenta como ruta declarada."""
+    if '*' in ruta or '?' in ruta:
+        return False
     ultimo = ruta.split("/")[-1]
     if RUTA_BASE.match(ultimo):
         return True
@@ -57,10 +59,10 @@ def es_ruta(ruta):
     return False
 
 
-def operaciones_del_plan(texto):
+def operaciones_del_plan(texto, ignoradas=None):
     operaciones, encabezados = [], []
     seccion, nivel = None, 0
-    for linea in texto.splitlines():
+    for numero, linea in enumerate(texto.splitlines(), 1):
         m = ENCABEZADO.match(linea)
         if m:
             profundidad, titulo = len(m[1]), m[2]
@@ -87,12 +89,16 @@ def operaciones_del_plan(texto):
             origen, ruta = citas[0][1].strip(), citas[-1][1].strip()
             tipo = 'renombre'
             if not es_ruta(origen):
+                if ignoradas is not None:
+                    ignoradas.append((citas[0][1], numero))
                 continue
         else:
             ruta = citas[0][1].strip()
         if es_ruta(ruta):
             operaciones.append({'tipo': tipo, 'ruta': ruta, 'origen': origen,
                                 'obligatoria': seccion == 'obligatoria'})
+        elif ignoradas is not None:
+            ignoradas.append((citas[-1][1] if tipo == 'renombre' else citas[0][1], numero))
     return operaciones, encabezados
 
 
@@ -160,6 +166,11 @@ def main():
         print(f"FALLO: no existe el plan {args.plan}", file=sys.stderr)
         return 2
     rutas_plan, rutas_pruebas, encabezados = rutas_del_plan(plan.read_text(encoding="utf-8"))
+    if args.solo_plan:
+        ignoradas = []
+        operaciones_del_plan(plan.read_text(encoding="utf-8"), ignoradas)
+        for cita, numero in ignoradas:
+            print(f"AVISO: viñeta ignorada (no es ruta de archivo): `{cita}` (l. {numero})")
     if not rutas_plan and not rutas_pruebas:
         if encabezados:
             for titulo in encabezados:

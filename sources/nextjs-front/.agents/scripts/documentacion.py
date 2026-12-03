@@ -1840,7 +1840,7 @@ class Registro:
                     'version_principal': (record.get('principal') or {}).get('version'), 'referenciadas': record.get('referenciadas', []),
                     'sha256': record.get('sha256'), 'motivo': record.get('motivo'), 'embedded': source.get('embedded') is True,
                     'embedded_chunks': source.get('embedded_chunks', 0)}
-            for key in ('origen', 'oficial', 'archivo', 'archivo_sha256', 'contenido_sha256', 'mime', 'tamano', 'confirmada_usuario', 'evidencia_previa', 'procedencia_url', 'aprobacion_sha256', 'entrada'):
+            for key in ('origen', 'oficial', 'archivo', 'archivo_sha256', 'contenido_sha256', 'mime', 'tamano', 'confirmada_usuario', 'evidencia_previa', 'procedencia_url', 'aprobacion_sha256', 'entrada', 'plazo'):
                 if key in record:
                     item[key] = record[key]
             entry['fuentes'] = [s for s in entry['fuentes'] if s['id'] != item['id']] + [item]
@@ -2446,7 +2446,7 @@ class Client:
                 self.text(source)
                 return source
             time.sleep(1)
-        block('PLAZO', 'La fuente no terminó dentro del plazo; no se repite su creación.')
+        block('PLAZO', 'La fuente no terminó dentro del plazo; no se repite su creación. Repite la misma orden `cargar` más tarde: reanuda el trabajo sin crear otro y sin otra aprobación.')
 
     def check_url(self, url, entry, meta, probe=True):
         url_publica(url)
@@ -2586,6 +2586,19 @@ class Client:
                 valid = digest(self.text(source)) == record.get('sha256')
                 if not valid:
                     reason = 'El texto cambió; fuente excluida hasta revisión, sin recargar.'
+            if (not revalidar and record and 'plazo' in record
+                    and str(record.get('motivo', '')).startswith('PLAZO')
+                    and record.get('version') == meta['version']):
+                plazo = record['plazo']
+                if plazo['origen'] == 'fuente':
+                    transformation_id, embed = self.preparar_validacion_carga(identifier, meta)
+                else:
+                    transformation_id, embed = None, plazo['embed']
+                result = self.finalizar_carga(
+                    identifier, meta, entry, dict(record), transformation_id,
+                    url, embed, negative, user_source, usuario_url, text,
+                    reanudar=plazo)
+                return dict(result, reutilizada=True)
             if user_source and (not valid or (usuario_url and correspondencia)):
                 self.comprobar_url_final(source, url)
                 escanear_contenido(self.text(source))
@@ -2647,28 +2660,56 @@ class Client:
         return transforms[0]['id'], embed
 
     def finalizar_carga(self, identifier, meta, entry, record, transformation_id,
-                        url, embed, negative, user_source, usuario_url, text, *, revalidar=False):
+                        url, embed, negative, user_source, usuario_url, text, *,
+                        revalidar=False, reanudar=None):
         source_id = record['fuente']
         source = {}
+        transformacion_pendiente = bool(reanudar and reanudar['origen'] == 'transformacion')
+        self.insights_previos = list(reanudar['insights_previos']) if transformacion_pendiente else []
         self.registro.source(meta, identifier, record, source)
         try:
-            source = self.poll_source(source_id)
-            self.comprobar_url_final(source, url)
-            if user_source or revalidar:
-                escanear_contenido(self.text(source))
-            if usuario_url and normalizar_cita(text) != normalizar_cita(self.text(source)):
-                self.warnings.append('AVISO FUENTE_TEXTO: El texto extraído por Open Notebook difiere de la revisión local; se valida su contenido con validate_insight y se conserva el control de URL final.')
-            insight = self.insight_version(source_id, transformation_id, revalidar=revalidar)
+            if transformacion_pendiente:
+                self.wait_job(reanudar['trabajo'])
+                path = '/api/sources/' + urllib.parse.quote(source_id, safe='') + '/insights'
+                matching = [i for i in self.items(path)
+                            if i.get('source_id') == source_id
+                            and i.get('insight_type') == NAME
+                            and i.get('id') not in self.insights_previos]
+                if len(matching) != 1:
+                    block('API_FORMATO', 'hay otra transformación de esta fuente entre intentos; usa --revalidar')
+                insight = matching[0].get('content')
+                source = self.fuente_remota(source_id)
+                if user_source:
+                    self.comprobar_url_final(source, url)
+                    escanear_contenido(self.text(source))
+            else:
+                source = self.poll_source(source_id)
+                self.comprobar_url_final(source, url)
+                if user_source or revalidar:
+                    escanear_contenido(self.text(source))
+                if usuario_url and normalizar_cita(text) != normalizar_cita(self.text(source)):
+                    self.warnings.append('AVISO FUENTE_TEXTO: El texto extraído por Open Notebook difiere de la revisión local; se valida su contenido con validate_insight y se conserva el control de URL final.')
+                insight = self.insight_version(source_id, transformation_id, revalidar=revalidar)
             self.validate_insight(record, source, insight, meta, entry, negative)
             if revalidar and embed:
                 source = self.wait_embeddings(source_id)
         except Blocked as error:
             record.update(valida=False, motivo=error.code)
+            record.pop('plazo', None)
+            if error.code == 'PLAZO':
+                trabajo = error.details.get('trabajo')
+                record['plazo'] = {
+                    'origen': 'transformacion' if trabajo else 'fuente',
+                    'trabajo': trabajo,
+                    'insights_previos': list(self.insights_previos),
+                    'embed': embed,
+                }
             self.registro.source(meta, identifier, record, source)
             self.note(identifier, 'fuente:' + source_id, record)
             raise
         if embed and not revalidar:
             source = self.wait_embeddings(source_id)
+        record.pop('plazo', None)
         self.registro.source(meta, identifier, record, source)
         self.note(identifier, 'fuente:' + source_id, record)
         return {'fuente': source_id, 'valida': record['valida'], 'detectadas': record['detectadas'],
@@ -2685,7 +2726,8 @@ class Client:
 
     def insight_version(self, source_id, transformation_id, *, revalidar=False):
         path = '/api/sources/' + urllib.parse.quote(source_id, safe='') + '/insights'
-        anteriores = {i['id'] for i in self.items(path)} if revalidar else set()
+        self.insights_previos = [i['id'] for i in self.items(path)]
+        anteriores = set(self.insights_previos)
         result = self.request('POST', '/api/sources/' + urllib.parse.quote(source_id, safe='') + '/insights', {
             'transformation_id': transformation_id, 'model_id': self.model('transformation')})
         insight = result.get('content')
@@ -2729,7 +2771,7 @@ class Client:
                     block('MODELO_FALLO', 'La transformación terminó con fallo; no se reintenta.')
                 return
             time.sleep(1)
-        block('PLAZO', 'La transformación sigue pendiente; no se repite. Consulta su trabajo ' + identifier + '.')
+        block('PLAZO', 'La transformación sigue pendiente; no se repite. Consulta su trabajo ' + identifier + '. Repite la misma orden `cargar` más tarde: reanuda el trabajo sin crear otro y sin otra aprobación.', trabajo=identifier)
 
     def validate_insight(self, record, source, insight, meta, entry, negative=False):
         if not isinstance(insight, str):

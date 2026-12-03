@@ -31,7 +31,7 @@ El techo es el modelo de la sesión (heredado). El orquestador nunca elige un mo
 
 **Escalado.** Si la fase ligera falla la validación, se repite una vez con el heredado, en una fila nueva con `iteración` +1. Este escalado no consume los intentos que permite cada workflow.
 
-Un modelo ligero obedece peor las reglas, así que solo se usa donde los scripts ponen las barreras. El ahorro de tokens viene de A; el modelo ligero solo abarata el token.
+Un modelo ligero obedece peor las reglas, así que solo se usa donde los scripts ponen las barreras. El ahorro de tokens viene de ejecutar cada paso en un agente nuevo; el modelo ligero solo abarata el token.
 
 | Modelo | Skills |
 |---|---|
@@ -67,7 +67,7 @@ En `manifest.md`, cada paso con skill deja una fila de la tabla de fases (`| pas
 `comparar-plan.py` solo lee las viñetas de las secciones de archivos. Redacta el plan para que la lista sea verificable:
 
 - **Sección de archivos.** Su título contiene, en minúsculas, `archivo`, `objeto` o `afectados`.
-- **Viñetas.** Cada viñeta lleva la ruta entre comillas invertidas como primera cita. Esa ruta debe pasar `es_ruta`: una carpeta no cuenta, y una viñeta cuya primera cita no es ruta se ignora en silencio.
+- **Viñetas.** Cada viñeta lleva como primera cita entre comillas invertidas la ruta de **un archivo**, relativa a la raíz: con extensión (`src/Feature.java`, `application.yaml`) o uno de estos nombres: `Dockerfile`, `Jenkinsfile`, `Makefile`, `Containerfile`, `gradlew`, `.gitignore`, `.dockerignore`, `.cbmignore`, `.gitattributes`. Una carpeta (`devops/k8s/`), un comodín (`src/**/*.java`) o un archivo sin extensión que no esté en esa lista (`README`) no cuentan: la viñeta se ignora y `--solo-plan` la avisa con `AVISO: viñeta ignorada`. Lista cada archivo por separado.
 - **Renombre.** `` `origen` → `destino` `` (o `->`). **Retirada del índice:** `git rm --cached` con la ruta.
 - **Solo rutas que cambiarán.** Una ruta escrita en un párrafo no cuenta.
 - **Secciones aparte.** `## Sin cambios` (o la actual `## Artefactos DevOps sin cambios`) y `## Archivos que se regeneran` van al mismo nivel que la sección de archivos o por encima; un encabezado más profundo queda dentro de ella y sigue siendo obligatorio. `## Sin cambios` no lleva en el título `archivo`, `objeto`, `afectados`, `prueba` ni `regenera`; `## Archivos que se regeneran` lleva `regenera`.
