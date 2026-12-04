@@ -21,7 +21,7 @@ Una orden de lote con `--todos` o `--servicios` es una sola orden. La prohibici�
 
 3. **Documentación y citas antes de escribir.**
    - Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
-   - Prepara/carga documentación de las versiones literales de destino aprobadas con `.agents/workflows/preparar-documentacion.md`, usando la excepción de change-version solo para `preparar` y `cargar` (nunca `asociar`). URL, asociaciones y archivos con aprobación explícita. Ante `PLAZO`, repite una sola vez la misma orden `cargar` ya aprobada, con todos sus flags, sin añadir `--revalidar` y sin pedir otra aprobación; si vuelve a fallar, detente e informa el motivo.
+   - Prepara/carga documentación de las versiones literales de destino aprobadas con `.agents/workflows/preparar-documentacion.md`, usando la excepción de change-version solo para `preparar` y `cargar` (nunca `asociar`). URL, asociaciones y archivos con aprobación explícita. Ante `PLAZO`, repite una sola vez la misma orden `cargar` ya aprobada, con todos sus flags, sin añadir `--revalidar` y sin pedir otra aprobación; si vuelve a fallar, detente e informa el motivo. Con un lote, se sigue el tratamiento del lote de `preparar-documentacion.md`.
    - Citas de compatibilidad obtenidas con `documentacion.py preguntar ... --version V` entran al plan como `datos_verificados`. Si falta concretar una URL, se aprueba como enmienda del mismo plan.
    - Si no hay fuente en catálogo para una compatibilidad, el plan lo dice y propone ampliar catálogo o seguir sin cita; decide el usuario.
 

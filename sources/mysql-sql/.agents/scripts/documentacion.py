@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -3318,6 +3319,191 @@ class Client:
         self.registro.book(data, meta['tecnologia'], meta['version'], identifier, 'archivado')
 
 
+def leer_lote(root, ruta):
+    try:
+        texto = Path(ruta).read_text(encoding='utf-8')
+    except (OSError, UnicodeError):
+        block('ARGUMENTOS', 'No se puede leer el lote; revisa su ruta y sus permisos.')
+    try:
+        datos = json.loads(texto)
+    except ValueError:
+        block('ARGUMENTOS', 'El lote no es JSON válido.')
+    return validar_lote(root, datos)
+
+
+def validar_lote(root, datos):
+    if not isinstance(datos, dict) or set(datos) != {'cargas'}:
+        block('ARGUMENTOS', 'El lote debe ser un objeto JSON con la única clave cargas.')
+    cargas = datos['cargas']
+    if not isinstance(cargas, list) or not cargas:
+        block('ARGUMENTOS', 'cargas debe ser una lista no vacía.')
+    entradas = {fuente['id'] for fuente in cargar_catalogo(root)['fuentes']}
+    normalizadas, vistas = [], set()
+    for carga in cargas:
+        if (not isinstance(carga, dict)
+                or set(carga) - {'notebook', 'url', 'entrada', 'revalidar'}
+                or not {'notebook', 'url', 'entrada'} <= set(carga)):
+            block('ARGUMENTOS', 'Cada carga lleva notebook, url y entrada, y solo admite además revalidar.')
+        if any(not isinstance(carga[clave], str) or not carga[clave].strip()
+               for clave in ('notebook', 'url', 'entrada')):
+            block('ARGUMENTOS', 'notebook, url y entrada deben ser cadenas no vacías.')
+        if 'revalidar' in carga and not isinstance(carga['revalidar'], bool):
+            block('ARGUMENTOS', 'revalidar debe ser booleano.')
+        if carga['entrada'] not in entradas:
+            block('ARGUMENTOS', 'Una entrada del lote no existe en el catálogo fusionado.')
+        clave = (carga['notebook'], carga['url'])
+        if clave in vistas:
+            block('ARGUMENTOS', 'Hay dos cargas con el mismo notebook y la misma URL.')
+        vistas.add(clave)
+        normalizadas.append({'notebook': carga['notebook'], 'url': carga['url'],
+                             'entrada': carga['entrada'],
+                             'revalidar': carga.get('revalidar', False)})
+    return normalizadas
+
+
+def nombre_detectado(motivo):
+    prefijo = 'tecnología principal no reconocida: '
+    if not isinstance(motivo, str) or not motivo.startswith(prefijo):
+        return None
+    nombre = motivo[len(prefijo):].split('; ', 1)[0].strip()
+    return nombre or None
+
+
+def avisar_lote(linea):
+    print('\a', end='', file=sys.stderr, flush=True)
+    if shutil.which('notify-send'):
+        try:
+            subprocess.run(['notify-send', 'Documentación', linea], timeout=5)
+        except (OSError, subprocess.SubprocessError, subprocess.TimeoutExpired):
+            pass
+
+
+def linea_lote(estado, resumen, salida):
+    return ('LOTE TERMINADO: ' + estado
+            + ' · válidas ' + str(resumen['valida'])
+            + ' · inválidas ' + str(resumen['invalida'])
+            + ' · errores ' + str(resumen['error'])
+            + ' · no ejecutadas ' + str(resumen['no_ejecutada'])
+            + ' · resultado en ' + str(salida))
+
+
+def ejecutar_cargar_lote(args, root):
+    cargas = leer_lote(root, args.lote)
+    if not args.confirmar:
+        print(json.dumps({'estado': 'ok', 'operacion': 'cargar-lote', 'cargas': cargas},
+                         ensure_ascii=False))
+        return 0
+    if not args.salida:
+        block('ARGUMENTOS', '--salida es obligatoria con --confirmar.')
+    destino = Path(args.salida).resolve()
+    if destino.is_relative_to(root.resolve()):
+        block('ARGUMENTOS', 'El resultado no puede quedar dentro de .agents/.')
+    if destino.exists():
+        block('ARGUMENTOS', 'El archivo de resultado ya existe; elige otra ruta.')
+    if not destino.parent.is_dir():
+        block('ARGUMENTOS', 'La carpeta del archivo de resultado no existe.')
+    filas = [{'notebook': c['notebook'], 'entrada': c['entrada'], 'url': c['url'],
+              'resultado': 'no_ejecutada', 'motivo': None,
+              'nombre_detectado': None, 'reintento': 'ninguno'} for c in cargas]
+    progreso, cliente = [], None
+    estado, error = 'completado', None
+    try:
+        comprobar_escritura_registro(root)
+        with bloqueo_orden(root):
+            cliente = Client()
+            for indice, original in enumerate(cargas):
+                fila, carga, detener = filas[indice], dict(original), False
+                while True:
+                    try:
+                        resultado = cliente.load(carga['notebook'], carga['url'], carga['entrada'],
+                                                 True, False, revalidar=carga['revalidar'], prefix='')
+                        motivo = resultado.get('motivo')
+                        valida = resultado.get('valida') is True
+                    except Blocked as fallo:
+                        if fallo.code == 'PLAZO' and fila['reintento'] == 'ninguno':
+                            fila['reintento'] = 'PLAZO'
+                            progreso.append(f'CARGA {indice + 1}/{len(cargas)} {carga["notebook"]} · PLAZO · reintento')
+                            continue
+                        fila.update(resultado='error', motivo=f'{fallo.code}: {fallo.message}')
+                        progreso.append(f'CARGA {indice + 1}/{len(cargas)} {carga["notebook"]} · error · {fallo.code}')
+                        detener = True
+                        break
+                    except (KeyError, IndexError, AttributeError, TypeError,
+                            ValueError, OSError, subprocess.SubprocessError):
+                        fila.update(resultado='error', motivo='CONTRATO: Revisa la configuración o el contrato REST; no se imprimen datos de la respuesta.')
+                        progreso.append(f'CARGA {indice + 1}/{len(cargas)} {carga["notebook"]} · error · CONTRATO')
+                        detener = True
+                        break
+                    if valida:
+                        fila.update(resultado='valida', motivo=motivo,
+                                    nombre_detectado=nombre_detectado(motivo))
+                        progreso.append(f'CARGA {indice + 1}/{len(cargas)} {carga["notebook"]} · valida')
+                        break
+                    motivo = motivo if isinstance(motivo, str) else ''
+                    if motivo.startswith('versión principal ausente'):
+                        if not carga['revalidar'] and fila['reintento'] == 'ninguno':
+                            fila['reintento'] = 'revalidar'
+                            carga['revalidar'] = True
+                            progreso.append(f'CARGA {indice + 1}/{len(cargas)} {carga["notebook"]} · versión principal ausente · reintento con revalidar')
+                            continue
+                        fila.update(resultado='invalida', motivo=motivo, nombre_detectado=None)
+                        progreso.append(f'CARGA {indice + 1}/{len(cargas)} {carga["notebook"]} · invalida · versión principal ausente')
+                        detener = True
+                        break
+                    if motivo.startswith('tecnología principal no reconocida'):
+                        fila.update(resultado='invalida', motivo=motivo,
+                                    nombre_detectado=nombre_detectado(motivo))
+                        progreso.append(f'CARGA {indice + 1}/{len(cargas)} {carga["notebook"]} · invalida · tecnología principal no reconocida')
+                        if carga['revalidar'] or fila['reintento'] == 'revalidar':
+                            detener = True
+                        break
+                    fila.update(resultado='invalida', motivo=motivo, nombre_detectado=None)
+                    progreso.append(f'CARGA {indice + 1}/{len(cargas)} {carga["notebook"]} · invalida')
+                    detener = True
+                    break
+                if detener:
+                    estado = 'detenido'
+                    break
+    except Blocked as fallo:
+        estado = 'bloqueado'
+        error = {'codigo': fallo.code, 'mensaje': fallo.message}
+        for fila in filas:
+            fila.update(resultado='no_ejecutada', motivo=None,
+                        nombre_detectado=None, reintento='ninguno')
+    except (KeyError, IndexError, AttributeError, TypeError,
+            ValueError, OSError, subprocess.SubprocessError):
+        estado = 'bloqueado'
+        error = {'codigo': 'CONTRATO', 'mensaje': 'Revisa la configuración o los permisos de documentación.'}
+        for fila in filas:
+            fila.update(resultado='no_ejecutada', motivo=None,
+                        nombre_detectado=None, reintento='ninguno')
+    resumen = {clave: sum(1 for fila in filas if fila['resultado'] == clave)
+               for clave in ('valida', 'invalida', 'no_ejecutada', 'error')}
+    avisos = list(cliente.warnings) if cliente else []
+    linea = linea_lote(estado, resumen, args.salida)
+    datos = {'estado': estado, **({'error': error} if error else {}), 'cargas': filas,
+             'resumen': resumen, 'linea_final': linea, 'avisos': avisos}
+    secreto = cliente.secret if cliente else None
+    if secreto and (secreto in linea or any(secreto in texto for texto in progreso)
+                    or secreto in json.dumps(datos, ensure_ascii=False)):
+        estado = 'bloqueado'
+        filas = [{**fila,
+                  **{clave: fila[clave].replace(secreto, '[protegido]')
+                     for clave in ('notebook', 'entrada', 'url')},
+                  'motivo': None, 'nombre_detectado': None} for fila in filas]
+        linea = linea_lote(estado, resumen, str(args.salida).replace(secreto, '[protegido]'))
+        progreso = []
+        datos = {'estado': estado,
+                 'error': {'codigo': 'RESPUESTA', 'mensaje': 'La respuesta contiene información protegida y se descartó.'},
+                 'cargas': filas, 'resumen': resumen, 'linea_final': linea, 'avisos': []}
+    destino.write_text(json.dumps(datos, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    for texto in progreso:
+        print(texto)
+    print(linea)
+    avisar_lote(linea)
+    return 0 if estado == 'completado' else 2
+
+
 def main():
     parser = Parser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -3352,6 +3538,10 @@ def main():
     load.add_argument('--control-sin-version', action='store_true')
     load.add_argument('--revalidar', action='store_true')
     load.add_argument('--prefijo')
+    lote = commands.add_parser('cargar-lote')
+    lote.add_argument('lote')
+    lote.add_argument('--salida')
+    lote.add_argument('--confirmar', action='store_true')
     ask = commands.add_parser('preguntar')
     ask.add_argument('tecnologia')
     ask.add_argument('pregunta')
@@ -3436,6 +3626,8 @@ def ejecutar_orden(args, root, prefix):
             result = retirar_catalogo(root, args.tecnologia, args.confirmar, cubierta_por_boot=args.cubierta_por_boot, motivo=args.motivo)
             print(json.dumps({'estado': 'ok', 'operacion': args.command, 'avisos': [], **result}, ensure_ascii=False))
             return 0
+        if args.command == 'cargar-lote':
+            return ejecutar_cargar_lote(args, root)
         client = Client()
         if args.command == 'comprobar-conexion':
             result = client.connection()
