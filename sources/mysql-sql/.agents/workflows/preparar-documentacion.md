@@ -14,7 +14,7 @@ fuente queda inválida porque su motivo empieza por «tecnología principal no r
 anótala y sigue con las restantes cargas de ese conjunto. Al terminar, presenta juntas
 esas fuentes con su nombre detectado. Si el nombre designa sin ambigüedad la tecnología,
 propón `ampliar-catalogo --tecnologia T --alias "NOMBRE"`, muestra su vista previa y
-espera aprobación antes de confirmarlo. Después presenta para aprobación la lista
+espera aprobación antes de confirmarlo. Si la tecnología pertenece al catálogo del kit, no propongas alias, porque el script los rechaza; si no tiene otra fuente válida, propón una fuente oficial sustituta de la misma versión y espera aprobación. Después presenta para aprobación la lista
 `cargar NOTEBOOK URL --entrada ID --revalidar --confirmar` de cada fuente; ejecútala
 una por llamada, leyendo cada resultado. Cualquier otro inválido o error sigue
 deteniendo. Esta excepción no cambia el único reintento por «versión principal ausente»
@@ -61,10 +61,14 @@ Dentro de un plan de change-version aprobado se permite preparar el notebook y c
 
 El inventario reconoce el motor mysql. Puedes añadir fuentes con patrón para mysql mediante `python3 -I -B .agents/scripts/documentacion.py ampliar-catalogo --tecnologia mysql --fuente 'JSON'`, sin nombre ni detector y sin redefinir su tecnología. El archivo lo escribe solo el script; muestra el diff y repite con `--confirmar` solo con aprobación literal. Cada fuente del proyecto usa un id P1, P2… único y URL HTTPS pública sin credenciales con `{version}` o `{serie}`, salvo una entrada marcada `"sin_version": true`, que exige la versión exacta en su contenido y en la validación. El tipo es referencia, migracion, notas o requisitos. Si falta una fuente válida, ofrece una URL concreta o un archivo público externo. Añadir fuentes no amplía los motores detectados. Cambiar de motor o versión requiere un plan aprobado; solo el usuario edita stack.yaml.
 
-Al proponer una tecnología nueva del proyecto, la propuesta incluye hasta tres alias:
-el nombre del repositorio, el del artefacto y el del producto con su lenguaje
-(por ejemplo, «Clerk Java SDK»), con `--alias "NOMBRE"` repetido y visibles en la
-vista previa. Este stack solo amplía fuentes de MySQL: no se propone aquí otro motor
+Al proponer una tecnología nueva del proyecto, la propuesta incluye hasta cuatro alias:
+el nombre del repositorio, el del artefacto, el del producto con su lenguaje
+(por ejemplo, «Clerk Java SDK») y, cuando la etiqueta amplíe el nombre de la familia,
+el nombre corto de esa familia (por ejemplo, «JUnit» para «JUnit Platform»), con
+`--alias "NOMBRE"` repetido y visibles en la vista previa. El cuarto alias solo se
+propone si no colisiona con otra tecnología: `preparar_alias` bloquea la coincidencia
+exacta o por prefijo con el nombre de otra tecnología; el máximo de seis por
+tecnología no cambia. Este stack solo amplía fuentes de MySQL: no se propone aquí otro motor
 ni se añaden alias a MySQL, porque los alias del kit se mantienen en el kit.
 
 

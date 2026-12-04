@@ -918,6 +918,9 @@ ALIAS_TECNOLOGIA = {
 }
 
 
+DESCRIPTORES_GENERICOS = ('java', 'sdk', 'library', 'client', 'api')
+
+
 def _quitar_sufijo_version(nombre):
     return re.sub(r'\s*(?:v(?:ersion)?\s*)?\d+(?:\.\d+)*\s*$', '', nombre, flags=re.I)
 
@@ -943,13 +946,21 @@ def normalizar_nombre_detectado(name):
     # Hasta dos sufijos de la lista cerrada («… Train Reference Documentation»).
     for _ in range(2):
         for suffix in sorted(suffixes, key=len, reverse=True):
-            trimmed, count = re.subn(r'(?<!\w)' + re.escape(suffix) + r'\s*$', '', name, flags=re.I)
+            patron = r'\s*'.join(re.escape(palabra) for palabra in suffix.split())
+            trimmed, count = re.subn(r'(?<!\w)' + patron + r'\s*$', '', name, flags=re.I)
             if count:
                 name = trimmed.strip()
                 break
         else:
             break
     return name
+
+
+def nucleo_nombre(nombre):
+    palabras = re.findall(r'[a-z0-9]+', normalizar_nombre_detectado(nombre).casefold())
+    while palabras and palabras[-1] in DESCRIPTORES_GENERICOS:
+        palabras.pop()
+    return ''.join(palabras)
 
 
 def motivo_alias(alias):
@@ -1010,7 +1021,21 @@ def tecnologia_compatible(name, meta, catalog):
     # Id de plugin con grupo inverso («io.spring.dependency-management» → «dependency-management»).
     if re.fullmatch(r'[a-z][a-z0-9]*(\.[a-z0-9][a-z0-9-]*)+', base):
         candidates.append(base.rsplit('.', 1)[1])
-    return any(normaliza(candidate) in allowed for candidate in candidates)
+    if any(normaliza(candidate) in allowed for candidate in candidates):
+        return True
+    nucleo = nucleo_nombre(name)
+    if not nucleo:
+        return False
+    propias = {meta['tecnologia'], catalog['tecnologias'][meta['tecnologia']]}
+    if nucleo not in {nucleo_nombre(propia) for propia in propias}:
+        return False
+    for tech in catalog['tecnologias']:
+        if tech == meta['tecnologia']:
+            continue
+        if any(nucleo_nombre(otro) == nucleo
+               for otro in nombres_tecnologia({'tecnologia': tech}, catalog)):
+            return False
+    return True
 
 
 def nombre_de_otra_tecnologia(name, meta, catalog):

@@ -4,6 +4,17 @@
 
 Cada paso que asigna una skill se ejecuta en un **subagente nuevo**, sin el historial de la conversación. El orquestador (la sesión principal) solo prepara las entradas, lanza el subagente, valida la salida y decide el paso siguiente. Los pasos que son del propio workflow (preflight, aprobación del plan, `git`, grafo) los hace el orquestador.
 
+## Contexto del orquestador
+
+El orquestador coordina; no acumula en su contexto el trabajo pesado de las fases.
+
+- **Salidas largas a archivo.** La salida de los scripts e inventarios del kit (`documentacion.py`, `servicios.py`, inventarios), de las herramientas de build y de SonarQube se guarda en un archivo de `RUN_DIR`, junto con su código de salida. El orquestador lee solo el resumen final, las líneas de bloqueo, aviso o plan, o los campos que necesita (`grep`, `python3 -c`, `jq`); no vuelca la salida entera. Guardar el archivo y el código de salida cumple las instrucciones de conservar la salida de los workflows («conserva su JSON», «Conserva JSON, Markdown y salidas literales», «Conserva comandos, exit y salidas»); «Conserva salida y exit» del paso 1 de `change-version` se refiere al preflight y queda fuera. Las órdenes de «## Comandos que pueden pedir permiso» se ejecutan tal cual, sin `sh -c`; redirigir su salida con `>` a un archivo de `RUN_DIR` está permitido y no cuenta como silenciarla. El preflight queda fuera de esta regla: sigue lo que dice el `AGENTS.md` del proyecto.
+- **`--help` solo de la suborden que va a usar**, por ejemplo `documentacion.py asociar --help`, nunca de todas.
+- **Sin relecturas.** No vuelve a leer en la misma sesión un archivo que ya leyó, salvo que haya cambiado desde entonces (lo escribió una fase, un script o el usuario), que ya no esté en su contexto (por ejemplo, tras una compactación) o que una regla del workflow o de esta referencia pida releerlo (por ejemplo, el artefacto cuyo mensaje final no coincide con el frontmatter).
+- **No lee las `SKILL.md` de las fases.** Para lanzarlas le basta su ruta en el mensaje fijo; si necesita validar algo concreto de una skill, busca solo esa línea.
+- **`.agents/config/codigos.yaml`, solo por el código que necesita** (`rg -n '^  CODIGO:' .agents/config/codigos.yaml`), nunca entero.
+- **No repite el diagnóstico de una fase.** Si una fase devuelve un problema que ya investigó, por ejemplo versiones divergentes con las salidas de `dependencyInsight` que guardó, el orquestador no vuelve a ejecutar ni a ampliar esas órdenes en su sesión: usa el artefacto de la fase (su informe y las salidas guardadas que cita). Si hace falta una enmienda, la fase que la propone recibe como entradas ese informe y esas salidas, según el mecanismo de enmiendas de cada workflow. Si falta una orden que el plan aprobado no autoriza, se incluye en la enmienda para que el usuario la apruebe; el orquestador no la ejecuta antes. No se crean skills ni fases nuevas, y no cambian los permisos. No afecta a las comprobaciones que el workflow asigna al orquestador (compilación, comparadores, cotejos): esas se ejecutan igual aunque una fase haya hecho algo parecido.
+
 ## Cómo se lanza
 
 Usa la herramienta de la herramienta de IA que permita delegar una tarea en un agente nuevo:
@@ -51,7 +62,9 @@ Eres la fase <paso> de un workflow. Trabaja solo con lo que se indica aquí.
 4. No leas otros archivos de RUN_DIR ni escribas archivos del proyecto, salvo que tu skill lo pida.
 5. No lances subagentes ni delegues en otra IA: haz tú todo el trabajo de la fase.
 6. No leas enteros los scripts del kit (`preflight.py`, `documentacion.py`…); usa `--help`, la salida de la orden o busca la función concreta que necesitas.
-Al terminar responde solo: "salida: <ruta> · estado: <ok|fallo|bloqueado>".
+7. El workflow lo sigue el orquestador, no tú: no leas `.agents/workflows/`, salvo la sección que cite tu skill o una regla que leas, o un archivo de tu lista de entradas.
+8. Tu SKILL.md, las reglas que cite, las referencias de su carpeta references/ que cite y tus archivos de entrada se leen completos; de un workflow, solo la sección que permite la regla 7. De cualquier otro archivo o salida de orden (JSON, inventarios, salidas de build) lee solo los campos o líneas que necesites (`python3 -c`, `jq`, `grep`), sea del tamaño que sea.
+No envíes mensajes al orquestador durante la fase. Al terminar responde solo: "salida: <ruta> · estado: <ok|fallo|bloqueado>".
 Relee tu salida antes de responder: el `estado` que anuncias es el del frontmatter del artefacto escrito.
 ```
 
@@ -60,7 +73,11 @@ Relee tu salida antes de responder: el `estado` que anuncias es el del frontmatt
 Al volver, el orquestador comprueba que el archivo existe y valida su cabecera (`estado`, `entradas_leidas`). El subagente declara qué ficheros de entrada leyó completos; si no leyó alguno, lo indica y la fase no acepta una salida que afirme lo contrario. En un reintento comprueba además que se usó `feedback.md`. Solo para la fase de revisión, un `review.md` sin la `SKILL.md` de su fase en `entradas_leidas` no cuenta.
 El estado lo da el **frontmatter del artefacto escrito**, no el mensaje final del subagente. Si el mensaje final y el frontmatter no coinciden, el orquestador relee el artefacto: si está completo y es válido, sigue con el estado del frontmatter y lo anota en el manifest; si no, para e informa al usuario.
 Al validar una fase, el orquestador **cierra su subagente** para que no quede activo consumiendo contexto. Ciérralo si la herramienta lo permite (en Codex, `close_agent`; `interrupt_agent` si sigue ejecutando); si no lo permite, comprueba con `list_agents` que terminó y anótalo en el manifest. Antes del `git commit`, comprueba que no queda ningún subagente activo.
-En `manifest.md`, cada paso con skill deja una fila de la tabla de fases (`| paso | skill o "workflow" | entradas | salida | estado | ejecución | iteración |`). La columna `ejecución` lleva `subagente (modelo: <nombre>)`, si el orquestador eligió el modelo; `subagente (modelo: heredado)`, si la herramienta no permite elegir; o `misma sesión`, solo según «## Sin subagentes (último recurso)». Una fase sin `ejecución` no se valida. Un paso omitido lleva `estado` `omitido` y no necesita `ejecución`. Un reintento o un escalado (D) añade una fila con `iteración` +1. El preflight de cierre lo comprueba. No anotes subagente si no lo lanzaste.
+En `manifest.md`, cada paso con skill deja una fila de la tabla de fases (`| paso | skill o "workflow" | entradas | salida | estado | ejecución | iteración |`). La columna `ejecución` lleva `subagente (modelo: <nombre>)`, si el orquestador eligió el modelo; `subagente (modelo: heredado)`, si la herramienta no permite elegir; o `misma sesión`, solo según «## Sin subagentes (último recurso)». Una fase sin `ejecución` no se valida. Un paso omitido lleva `estado` `omitido` y no necesita `ejecución`. Un reintento, un escalado (D) o el relanzamiento de una fase bloqueada por infraestructura tras resolverla añade una fila con `iteración` +1; el relanzamiento por infraestructura no consume los intentos del workflow. El preflight de cierre lo comprueba. No anotes subagente si no lo lanzaste.
+
+**Bloqueo por infraestructura.** Una fase está bloqueada por infraestructura cuando su artefacto tiene `estado: bloqueado` y la causa, buscada con `grep` en el campo `causa` o `veredicto` del frontmatter, si existe, o en la línea de causa del cuerpo, contiene `BLOCKED (infraestructura)` o uno de estos códigos: `HERRAMIENTA`, `OPEN_NOTEBOOK`, `GRAFO`, `TGREP`, `SONARQUBE`, `SONAR_MCP`, `SONAR_SERVIDOR`. Cualquier otro `bloqueado` (falta un dato, una entrada o un artefacto, o hace falta una enmienda) sigue la regla de su ruta.
+
+En ese caso el orquestador detiene el workflow, informa al usuario con la causa literal y, si el código está en `.agents/config/codigos.yaml`, con su remedio; no diagnostica ni repara la infraestructura en su sesión, no lanza otra instancia de la fase y no aplica el «Escalado» de la sección de modelo. Cuando el usuario indique que lo resolvió, relanza la misma fase en una fila nueva del manifest con `iteración` +1.
 
 ## Lista de archivos del plan
 
@@ -92,7 +109,7 @@ Si la herramienta no tiene ninguna forma de lanzar subagentes, la fase se ejecut
 
 ## Comandos que pueden pedir permiso
 
-En entornos con sandbox, estos comandos pueden pedir aprobación al usuario. Si la piden, se aprueba **comando a comando** y sin rodeos: no se envuelven en `sh -c`, no se sustituyen por alternativas ni se silencian.
+En entornos con sandbox, estos comandos pueden pedir aprobación al usuario. Si la piden, se aprueba **comando a comando** y sin rodeos: no se envuelven en `sh -c`, no se sustituyen por alternativas ni se silencian. Redirigir su salida con `>` a un archivo de `RUN_DIR` está permitido y no cuenta como silenciarla.
 
 - Escrituras en `.git/`: `git add`, `git commit` y `bash .agents/scripts/touched-files.sh`.
 - La red: SonarQube (canario, gate, registro del proyecto y `node .agents/scripts/sonar-mcp.mjs`), la API en pruebas y tgrep cuando habla con su servidor.

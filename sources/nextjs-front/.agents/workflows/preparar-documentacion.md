@@ -14,7 +14,7 @@ fuente queda inválida porque su motivo empieza por «tecnología principal no r
 anótala y sigue con las restantes cargas de ese conjunto. Al terminar, presenta juntas
 esas fuentes con su nombre detectado. Si el nombre designa sin ambigüedad la tecnología,
 propón `ampliar-catalogo --tecnologia T --alias "NOMBRE"`, muestra su vista previa y
-espera aprobación antes de confirmarlo. Después presenta para aprobación la lista
+espera aprobación antes de confirmarlo. Si la tecnología pertenece al catálogo del kit, no propongas alias, porque el script los rechaza; si no tiene otra fuente válida, propón una fuente oficial sustituta de la misma versión y espera aprobación. Después presenta para aprobación la lista
 `cargar NOTEBOOK URL --entrada ID --revalidar --confirmar` de cada fuente; ejecútala
 una por llamada, leyendo cada resultado. Cualquier otro inválido o error sigue
 deteniendo. Esta excepción no cambia el único reintento por «versión principal ausente»
@@ -58,12 +58,12 @@ versiones de destino aprobadas.
 Si una tecnología que usa la tarea no está en el catálogo, amplía `.agents/catalogo-proyecto.json`. El archivo lo escribe solo el script (`ampliar-catalogo`), nunca el usuario ni el agente a mano; si el archivo no existe, equivale a catálogo vacío.
 
 1. Propón la entrada con identificador, nombre legible, detector y fuentes oficiales por versión:
-   - Al proponer una tecnología nueva del proyecto, propón también hasta tres alias: el nombre del repositorio, el del artefacto y el del producto con su lenguaje (por ejemplo, «Clerk Java SDK»). Inclúyelos en la misma orden con `--alias "NOMBRE"` repetido por cada alias y muéstralos en la vista previa; el script comprueba su forma, las colisiones y el máximo de seis por tecnología.
+   - Al proponer una tecnología nueva del proyecto, propón también hasta cuatro alias: el nombre del repositorio, el del artefacto, el del producto con su lenguaje (por ejemplo, «Clerk Java SDK») y, cuando la etiqueta amplíe el nombre de la familia, el nombre corto de esa familia (por ejemplo, «JUnit» para «JUnit Platform»). Inclúyelos en la misma orden con `--alias "NOMBRE"` repetido por cada alias y muéstralos en la vista previa; el script comprueba su forma, las colisiones y el máximo de seis por tecnología. El cuarto alias solo se propone si no colisiona con otra tecnología: `preparar_alias` bloquea la coincidencia exacta o por prefijo con el nombre de otra tecnología.
    - Detectores de npm (`package.json` / lockfile): tipo `dependencia` con `identificador` (nombre exacto del paquete npm o prefijo con ámbito) y fuentes oficiales por versión.
    - Fuentes oficiales por versión: identificador único P1, P2… (nunca B, F o S), tipo (`referencia`, `notas`, `migracion`, `requisitos`), URL pública (sin credenciales) con marcadores `{version}` o `{serie}`, o `"sin_version": true` con contenido y validación de la versión exacta, y estado inicial `por verificar`.
    - Un detector que reconozca una coordenada ya cubierta por el catálogo base bloquea, igual que redefinir una tecnología o fuente existente.
 2. Muestra primero la propuesta y su diff sin escribir:
-   `python3 -I -B .agents/scripts/documentacion.py ampliar-catalogo --tecnologia ID --nombre "NOMBRE" --detector 'JSON' --fuente 'JSON' --alias "ALIAS_REPOSITORIO" --alias "ALIAS_ARTEFACTO" --alias "PRODUCTO LENGUAJE"`
+   `python3 -I -B .agents/scripts/documentacion.py ampliar-catalogo --tecnologia ID --nombre "NOMBRE" --detector 'JSON' --fuente 'JSON' --alias "ALIAS_REPOSITORIO" --alias "ALIAS_ARTEFACTO" --alias "PRODUCTO LENGUAJE" --alias "FAMILIA"`
 3. Con la aprobación literal del usuario, repite la orden añadiendo `--confirmar` para persistir la entrada en `.agents/catalogo-proyecto.json`.
 4. Vuelve a ejecutar el diagnóstico: `python3 -I -B .agents/scripts/comprobar-documentacion.py --diagnostico`. La tecnología pasará a requerir documentación en los servicios que la detecten; procede entonces con los pasos normales de preparación, carga y asociación.
 
