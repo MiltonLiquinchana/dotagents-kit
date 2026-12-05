@@ -53,6 +53,7 @@ Antes de escribir código, aplica las comprobaciones del gate en `references/son
 
 - Aplica `.agents/rules/architecture-rules.md`, `.agents/rules/performance-budget.md` y `.agents/rules/project.md`.
 - **Documentación en tu salida**: incluye en tu `code-changes.md` el Javadoc con `// WHY:` / `// NOTE:` de todo el código nuevo o modificado con API pública, y la actualización del README de la feature con guía de uso y ejemplos.
+- Si el plan aprobado solo cambia archivos de build o de configuración, entrega solo esos archivos; la documentación y el README, solo cuando el plan los lista.
 <!-- si backend.persistencia=jpa -->
 - `Controller`: orquesta servicios. No contiene lógica de negocio ni acceso directo a `Repository` o `EntityManager`.
 <!-- si backend.persistencia=jdbc -->

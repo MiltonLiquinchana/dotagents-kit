@@ -14,6 +14,8 @@ Una orden de lote con `--todos` o `--servicios` es una sola orden. La prohibici�
    - Ejecuta `node .agents/scripts/inventario-versiones.mjs` y conserva su JSON para la tabla de cambios. No ejecutes Groovy ni resuelvas expresiones fuera del enlace literal local admitido.
 
 2. **Destino desde `stack.yaml` y alcance.**
+   - Al empezar, el orquestador escribe en `RUN_DIR` `request.md` con la solicitud literal del usuario, y
+     `context-analyzer` escribe `context.md` con su salida.
    - Compara `backend.java` y `backend.spring_boot` de `.agents/stack.yaml` con el inventario del código (`inventario-versiones.mjs`: Java declarada por servicio y Spring Boot/plugins observados).
    - Si difieren, propone por sí solo el cambio hacia lo que dice `stack.yaml`, con tabla antes/después por servicio y artefacto afectado, y pide confirmación. No preguntes la versión destino cuando `stack.yaml` ya la fija.
    - Solo pregunta la versión cuando el usuario quiere cambiar algo que `stack.yaml` no fija (una librería/coordenada concreta) o cuando `stack.yaml` y el código ya coinciden. En ese caso el plan enumera las líneas de `.agents/stack.yaml` que edita el usuario y la escritura espera a que el usuario las edite.
@@ -49,9 +51,25 @@ Una orden de lote con `--todos` o `--servicios` es una sola orden. La prohibici�
 5. **Aprobación.** Pide aprobación del plan completo antes de escribir. Si el usuario debe editar `stack.yaml` (caso donde no coincidían y eligió otra versión, o librería no fijada por stack), espera esas ediciones del usuario antes de escribir.
 
 6. **Escritura (solo lo aprobado).**
-   - `file-writer` cambia únicamente los builds y artefactos aprobados. No cambia versiones ajenas ni resuelve conflictos por su cuenta.
-   - Si cambió Java, ejecuta `python3 -I -B .agents/scripts/servicios.py escribir-jdk-ruta <servicio>...` solo para los servicios del plan; usa la ruta aprobada y con `null` no escribe. No abras `gradle.properties` ni reproduzcas sus otras líneas; si el comando rechaza una continuación, informa el motivo y espera su corrección aprobada.
-   - Para cada subida de wrapper aprobada, desde la carpeta del servicio ejecuta `./gradlew wrapper --gradle-version <X> --gradle-distribution-sha256-sum <suma publicada>`, con permiso del usuario para Gradle y red y usando el JDK aprobado que admite el wrapper actual. Incluye en la revisión los cuatro archivos del wrapper enumerados en el plan; no sustituyas la suma publicada por una calculada sobre una descarga sin verificar.
+   - Antes de `file-writer`, lanza la fase `backend-developer` según `ejecutar-fase.md`, con entradas
+     `approved-plan.md` y, si existe, `feedback.md`; su salida es `RUN_DIR/code-changes.md`, con la ruta y el
+     contenido completo de cada archivo del plan aprobado, salvo los del wrapper (los escribe `./gradlew wrapper`) y
+     `gradle.properties` (lo escribe `escribir-jdk-ruta`). `code-changes.md` lo escribe solo `backend-developer`; el
+     orquestador no lo genera. Un `estado: bloqueado` sigue la regla de bloqueo del punto 1 del «Orden de evaluación»
+     del paso 8; un `fallo` detiene e informa.
+   - `file-writer` recibe `approved-plan.md`, `code-changes.md` y, si existe, `feedback.md`, y cambia únicamente los
+     builds y artefactos aprobados. No cambia versiones ajenas ni resuelve conflictos por su cuenta. Un `fallo`
+     (compilación) entra en el ciclo de corrección del paso 8; un `bloqueado` sigue la regla de bloqueo del punto 1
+     del «Orden de evaluación».
+   - Si cambió Java, ejecuta `python3 -I -B .agents/scripts/servicios.py escribir-jdk-ruta <servicio>...` solo para
+     los servicios del plan; usa la ruta aprobada y con `null` no escribe. No abras `gradle.properties` ni
+     reproduzcas sus otras líneas; si el comando rechaza una continuación, informa el motivo y espera su corrección
+     aprobada.
+   - Para cada subida de wrapper aprobada, desde la carpeta del servicio ejecuta
+     `./gradlew wrapper --gradle-version <X> --gradle-distribution-sha256-sum <suma publicada>`, con permiso del
+     usuario para Gradle y red y usando el JDK aprobado que admite el wrapper actual. Incluye en la revisión los
+     cuatro archivos del wrapper enumerados en el plan; no sustituyas la suma publicada por una calculada sobre una
+     descarga sin verificar.
 
 7. **Documentación posterior y asociación.**
    - Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
@@ -65,7 +83,7 @@ Una orden de lote con `--todos` o `--servicios` es una sola orden. La prohibici�
    - Comprobación estática de Java compartida: `node .agents/scripts/comprobar-versiones.mjs` (Spring Boot y Java, incluyendo `JavaLanguageVersion` = `backend.java` y rutas de `installations.paths` con `bin/javac`).
    - El mismo control debe dar `OK` para el wrapper de cada servicio afectado frente al mínimo de `.agents/config/gradle-java.json`; un aviso de versión no resoluble, no comparable o Java fuera de tabla no acredita esa compatibilidad. Comprueba además que el wrapper nuevo admite tanto el JDK del nodo como el local con los que se ejecutará Gradle; con permiso, verifica su ejecución en los entornos disponibles y deja explícita la comprobación del nodo que deba hacer el usuario si no está accesible desde aquí.
    - `node .agents/scripts/comparar-versiones.mjs`
-   - `./gradlew compileJava compileTestJava` en cada servicio afectado, **con permiso del usuario**.
+   - `./gradlew compileJava compileTestJava` en cada servicio afectado, **con permiso del usuario**. Un fallo de esta compilación entra en el ciclo de corrección.
    - `python3 -I -B .agents/scripts/comprobar-documentacion.py` (estricto, sin argumentos). Para el éxito de change-version solo cuentan las líneas propias de las tecnologías/servicios cambiados, incluidas las tecnologías con `bom_propiedad` (Lombok; con gateway, Spring Cloud Gateway) resueltas por BOM.
 <!-- si devops.infraestructura=jenkins-kubernetes -->
      Incluye Spring Cloud Kubernetes cuando se use.
@@ -76,9 +94,42 @@ Una orden de lote con `--todos` o `--servicios` es una sola orden. La prohibici�
      - **Diff:** ejecuta `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/approved-plan.md`; con exit 0, ejecuta `git add -N -- <archivos del plan aprobado fuera de .agents/>` y genera `git diff HEAD -- <los mismos archivos>` en `RUN_DIR/diff.patch`. Los archivos del wrapper y `gradle.properties` aprobados forman parte de esa lista. El diff se limita a los archivos del plan y excluye `.agents/`; el registro de documentación no entra en la revisión.
      - **Revisión:** lanza la fase `code-reviewer` según `ejecutar-fase.md`, con entradas `approved-plan.md`, `diff.patch` y el `write-report.md` de la escritura; salida `review.md`. Su gate es `node .agents/scripts/sonar-diff-gate.mjs`. No ejecutes `./gradlew sonar`.
      - **Orden de evaluación:**
-       1. `estado: bloqueado` o veredicto `BLOCKED (infraestructura)` → aplica la regla de bloqueo por infraestructura de `ejecutar-fase.md`, sin comprobar recibo. Cualquier otro `bloqueado` detiene el workflow y se informa con su causa.
-       2. `APPROVED` o `APPROVED WITH RECOMMENDATIONS` → acéptalo solo tras `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`. Si el recibo falla, repite la revisión una vez sin consumir iteración; si vuelve a fallar, detente e informa.
-       3. `CHANGES REQUIRED`, de cualquier tipo → detente y presenta al usuario los hallazgos de `review.md`; no reescribas nada.
+       1. `estado: bloqueado` o veredicto `BLOCKED (infraestructura)`: por infraestructura, aplica la regla de
+          bloqueo de `ejecutar-fase.md`, sin comprobar recibo; si la causa nombra un archivo, una dependencia o una
+          versión fuera del plan aprobado, abre una enmienda del plan aprobado; cualquier otro caso detente e informa
+          con su causa.
+       2. `APPROVED` o `APPROVED WITH RECOMMENDATIONS` → acéptalo solo tras
+          `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`. Si el recibo falla,
+          repite la revisión una vez sin consumir iteración; si vuelve a fallar, detente e informa.
+       3. `CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION` → ciclo de corrección; con
+          `tipo_rechazo: ARQUITECTURA` → enmienda del plan aprobado.
+   - **Ciclo de corrección.** Se dispara con un `fallo` de `file-writer` (compilación), un fallo de la compilación
+     de este paso o un `CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`. Mueve `code-changes.md` a
+     `history/code-changes.<n>.md` (donde `<n>` es el número de iteración), escribe `RUN_DIR/feedback.md` con el
+     error literal o los hallazgos de `review.md` y vuelve a la fase que produce `code-changes.md` (paso 6); después,
+     `file-writer`. Se repiten solo la compilación de los servicios tocados, `comparar-versiones.mjs`, el diff y la
+     revisión (con DevOps, también su modo validar); `comprobar-versiones.mjs` y `comprobar-documentacion.py` solo se
+     repiten tras una enmienda. El permiso de Gradle se pide una vez para las repeticiones del ciclo. Cuando una fase
+     consume `feedback.md`, este pasa a `history/feedback.<n>.md`. Máximo 2 iteraciones por RUN; el contador es único
+     y no se reinicia con una enmienda. Agotadas, detente y presenta los hallazgos de `review.md` o el error.
+   - **Enmienda del plan aprobado.** Un `CHANGES REQUIRED` con `tipo_rechazo: ARQUITECTURA` o un `bloqueado` cuya
+     causa pide cambiar el plan abre una enmienda: change-version enmienda el plan aprobado en vez de reiniciar desde
+     el diseño, y la propuesta la hace `spring-architect`.
+     - Escribe `RUN_DIR/feedback.md` con los hallazgos de `review.md` o la causa del `bloqueado`, y la ruta de
+       `write-report.md`. Lanza `spring-architect` según `ejecutar-fase.md`, con entradas `request.md`, `context.md` y
+       `feedback.md`; su salida es un `architecture-decision.md` nuevo y el anterior, si existe, pasa a
+       `history/architecture-decision.<n>.md` (donde `<n>` es el número de enmienda).
+     - El orquestador reescribe el plan en `RUN_DIR/plan-propuesto.md`, lo valida con
+       `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/plan-propuesto.md --solo-plan` y lo presenta con su
+       diff respecto al plan aprobado; espera la aprobación literal.
+     - Al aprobar, el plan anterior pasa a `history/approved-plan.<n>.md` y el nuevo `approved-plan.md` lleva un
+       bloque `aprobacion`/`fecha` nuevo. Añade a la tabla de fases del manifest esta fila, con sus mismas columnas:
+       `| enmienda <n> | workflow | request.md, context.md, feedback.md | architecture-decision.md, approved-plan.md | ok | — | — |`.
+     - Reentrada: paso 3 solo para las filas nuevas (citas), paso 6 completo (incluidos `escribir-jdk-ruta` y
+       wrapper si cambian), paso 7 si cambian versiones o tecnologías con `bom_propiedad`, y paso 8.
+     - Una enmienda solo añade o ajusta archivos; si exige retirar uno ya escrito, detente e informa.
+     - Tope: 2 enmiendas por RUN; con la tercera, detente. La enmienda de URL del paso 3 (antes de aprobar el plan)
+       no cuenta.
 
 9. **Cierre (sin `preflight.sh`).**
    - No ejecutes `bash .agents/scripts/preflight.sh`.
@@ -92,7 +143,7 @@ Antes de pedir aprobación, ejecuta `python3 -I -B .agents/scripts/servicios.py 
 
 Si el proyecto solo tiene una carpeta, lista las que faltan para aprobación; no alteres un entorno existente fuera del plan. Para migrar el Jenkinsfile existente, incluye su diff aprobado de lógica y mapa de entornos; no lo reemplaces automáticamente. RBAC y cuentas de Jenkins mantienen nombres fijos y contenido idéntico si comparten clúster; nunca leas los archivos existentes de account/. Las nuevas cuentas y Secrets vacíos requieren sus rutas aprobadas por carpeta y las comprobaciones de ausencia e ignore vigentes.
 
-Con modo generar, DevOps corre después de la escritura exitosa y antes del diff y la revisión del paso 8. Lo activa el plan aunque el diff previo no tocara DevOps. Un fallo de artefactos vuelve a DevOps con `feedback.md` (máximo dos intentos); solo `codigo_diff` vuelve a escritura. En la revisión del paso 8 se invoca además el modo validar. La comparación temprana del modo validar inicial se conserva.
+Con modo generar, DevOps corre después de la escritura exitosa y antes del diff y la revisión del paso 8. Lo activa el plan aunque el diff previo no tocara DevOps. Un fallo de artefactos vuelve a DevOps con `feedback.md` (máximo dos intentos); un `codigo_diff`, en modo generar o validar, mueve `code-changes.md` a `history/code-changes.<n>.md`, escribe `feedback.md` con el informe DevOps y vuelve a la fase que produce `code-changes.md` (paso 6); consume el intento DevOps y la iteración del ciclo de corrección. El orden actual (DevOps generar tras una escritura con éxito y antes del diff y la revisión) se conserva en cada vuelta. En la revisión del paso 8 se invoca además el modo validar. La comparación temprana del modo validar inicial se conserva.
 <!-- fin -->
 
 Antes de aprobar cualquier plan, sigue `.agents/workflows/references/decisiones-stack.md`; consulta clases, remedios y códigos que resuelve este workflow en `.agents/config/codigos.yaml`.
