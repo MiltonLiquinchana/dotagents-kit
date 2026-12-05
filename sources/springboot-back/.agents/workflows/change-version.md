@@ -96,13 +96,15 @@ Una orden de lote con `--todos` o `--servicios` es una sola orden. La prohibici�
      - **Orden de evaluación:**
        1. `estado: bloqueado` o veredicto `BLOCKED (infraestructura)`: por infraestructura, aplica la regla de
           bloqueo de `ejecutar-fase.md`, sin comprobar recibo; si la causa nombra un archivo, una dependencia o una
-          versión fuera del plan aprobado, abre una enmienda del plan aprobado; cualquier otro caso detente e informa
+          versión fuera del plan aprobado, abre una enmienda del plan aprobado según
+          `.agents/workflows/references/enmienda-plan.md`; cualquier otro caso detente e informa
           con su causa.
        2. `APPROVED` o `APPROVED WITH RECOMMENDATIONS` → acéptalo solo tras
           `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`. Si el recibo falla,
           repite la revisión una vez sin consumir iteración; si vuelve a fallar, detente e informa.
        3. `CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION` → ciclo de corrección; con
-          `tipo_rechazo: ARQUITECTURA` → enmienda del plan aprobado.
+          `tipo_rechazo: ARQUITECTURA` → enmienda del plan aprobado según
+          `.agents/workflows/references/enmienda-plan.md`.
    - **Ciclo de corrección.** Se dispara con un `fallo` de `file-writer` (compilación), un fallo de la compilación
      de este paso o un `CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`. Mueve `code-changes.md` a
      `history/code-changes.<n>.md` (donde `<n>` es el número de iteración), escribe `RUN_DIR/feedback.md` con el
@@ -112,24 +114,12 @@ Una orden de lote con `--todos` o `--servicios` es una sola orden. La prohibici�
      repiten tras una enmienda. El permiso de Gradle se pide una vez para las repeticiones del ciclo. Cuando una fase
      consume `feedback.md`, este pasa a `history/feedback.<n>.md`. Máximo 2 iteraciones por RUN; el contador es único
      y no se reinicia con una enmienda. Agotadas, detente y presenta los hallazgos de `review.md` o el error.
-   - **Enmienda del plan aprobado.** Un `CHANGES REQUIRED` con `tipo_rechazo: ARQUITECTURA` o un `bloqueado` cuya
-     causa pide cambiar el plan abre una enmienda: change-version enmienda el plan aprobado en vez de reiniciar desde
-     el diseño, y la propuesta la hace `spring-architect`.
-     - Escribe `RUN_DIR/feedback.md` con los hallazgos de `review.md` o la causa del `bloqueado`, y la ruta de
-       `write-report.md`. Lanza `spring-architect` según `ejecutar-fase.md`, con entradas `request.md`, `context.md` y
-       `feedback.md`; su salida es un `architecture-decision.md` nuevo y el anterior, si existe, pasa a
-       `history/architecture-decision.<n>.md` (donde `<n>` es el número de enmienda).
-     - El orquestador reescribe el plan en `RUN_DIR/plan-propuesto.md`, lo valida con
-       `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/plan-propuesto.md --solo-plan` y lo presenta con su
-       diff respecto al plan aprobado; espera la aprobación literal.
-     - Al aprobar, el plan anterior pasa a `history/approved-plan.<n>.md` y el nuevo `approved-plan.md` lleva un
-       bloque `aprobacion`/`fecha` nuevo. Añade a la tabla de fases del manifest esta fila, con sus mismas columnas:
-       `| enmienda <n> | workflow | request.md, context.md, feedback.md | architecture-decision.md, approved-plan.md | ok | — | — |`.
-     - Reentrada: paso 3 solo para las filas nuevas (citas), paso 6 completo (incluidos `escribir-jdk-ruta` y
-       wrapper si cambian), paso 7 si cambian versiones o tecnologías con `bom_propiedad`, y paso 8.
-     - Una enmienda solo añade o ajusta archivos; si exige retirar uno ya escrito, detente e informa.
-     - Tope: 2 enmiendas por RUN; con la tercera, detente. La enmienda de URL del paso 3 (antes de aprobar el plan)
-       no cuenta.
+   - **Enmienda del plan aprobado.** Cuando el «Orden de evaluación» abre una enmienda, change-version enmienda el
+     plan aprobado en vez de reiniciar desde el diseño, y la propuesta la hace `spring-architect`. El procedimiento
+     completo está en `.agents/workflows/references/enmienda-plan.md`. Su reentrada: paso 3 solo para las filas nuevas
+     (citas), paso 6 completo (incluidos `escribir-jdk-ruta` y wrapper si cambian), paso 7 si cambian versiones o
+     tecnologías con `bom_propiedad`, y paso 8. La enmienda de URL del paso 3 (antes de aprobar el plan) no cuenta para
+     el tope.
 
 9. **Cierre (sin `preflight.sh`).**
    - No ejecutes `bash .agents/scripts/preflight.sh`.

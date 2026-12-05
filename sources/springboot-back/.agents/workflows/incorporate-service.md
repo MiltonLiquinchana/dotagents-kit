@@ -28,7 +28,7 @@ python3 -I -B .agents/scripts/documentacion.py comprobar-existencia || exit 1
    requiere preparación, árbol limpio y ejecuta Gradle. No ejecutes archivos recibidos.
    Inventaría `git status --short`: identifica la importación y cualquier cambio ajeno,
    sin borrar, guardar ni commitear los cambios del usuario.
-2. `context-analyzer` produce context.md del servicio pegado y servicios existentes,
+2. `context-analyzer` produce context.md en `RUN_DIR` del servicio pegado y servicios existentes,
    comparando `build.gradle`, settings y wrapper sin ejecutar Gradle; usa
    `python3 -I -B .agents/scripts/servicios.py listar` y `siguiente-puerto`.
    Lee configuración solo con `servicios.py config`: para inventariar, `--listar-claves` (nombres por documento, sin valores); después consulta con `--claves` solo las claves necesarias. Admite `application*.yaml`, `application*.yml` y `application*.properties`, con el mismo enmascarado en los tres. Nunca leas `application-feature.yaml` ni `application-feature.properties`, ni enmascares archivos con `sed`; consulta únicamente la salida segura del lector. Si responde «configuración no determinable», repite con `--perfil` del perfil que necesitas; si persiste, detente e informa sin leer el archivo. No leas secretos, `.env*`, kubeconfig ni `account/`.
@@ -138,22 +138,46 @@ python3 -I -B .agents/scripts/documentacion.py comprobar-existencia || exit 1
    causa de código, que vuelve a su productora. No ejecutes kubectl ni apliques archivos.
 <!-- fin -->
 8. Ejecuta `comparar-plan.py` con la lista completa del plan y genera diff.patch con
-   `git add -N` para nuevos aprobados y `git diff HEAD`. Una discrepancia vuelve a la
-   fase productora; un destino no aprobado requiere enmienda, no escritura adicional.
+   `git add -N` para nuevos aprobados y `git diff HEAD`. Una discrepancia del comparador vuelve a la
+   fase productora; si la productora necesita escribir un destino fuera del plan, devuelve `bloqueado` con esa causa y
+   se abre la enmienda (véase «Enmienda del plan aprobado»).
    `qa-engineer` ejecuta pruebas de cada servicio afectado con permiso para Gradle;
    usa `./gradlew compileJava test`.
 <!-- si devops.infraestructura=jenkins-kubernetes -->
    Si el plan aprobó grpc provisional, `qa-engineer`, con permiso de Gradle, ejecuta `./gradlew dependencyInsight --dependency io.grpc:grpc-api` desde el gateway sembrado y registra versión y origen resueltos. Si difiere, vuelve a `file-writer` con feedback.md para cambiar solo `__VERSION_GRPC__` por esa resolución ya autorizada como provisional, sin enmienda; repite comparación, compilación y pruebas.
 <!-- fin -->
-   La fase de revisión de todo el diff se asigna a `.agents/skills/code-reviewer/SKILL.md`, cuyo gate es `node .agents/scripts/sonar-diff-gate.mjs` (análisis por MCP, sin subir análisis al servidor); el orquestador acepta `APPROVED` o `APPROVED WITH RECOMMENDATIONS` solo tras `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json` y, si falla, repite la revisión sin consumir iteración. No se ejecuta `./gradlew sonar` en ningún paso: el análisis en el servidor lo hace el pipeline. Fallos vuelven a la fase productora, y repiten comparación/pruebas/gate/revisión.
+   La fase de revisión de todo el diff se asigna a `.agents/skills/code-reviewer/SKILL.md`, cuyo gate es `node .agents/scripts/sonar-diff-gate.mjs` (análisis por MCP, sin subir análisis al servidor); el orquestador acepta `APPROVED` o `APPROVED WITH RECOMMENDATIONS` solo tras `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json` y, si falla, repite la revisión sin consumir iteración. No se ejecuta `./gradlew sonar` en ningún paso: el análisis en el servidor lo hace el pipeline. Según el veredicto:
+   - `CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`, fallos de comparación, compilación o pruebas → vuelven a
+     la fase productora con `feedback.md`, que lleva el error literal o los hallazgos de `review.md`; antes de volver,
+     `code-changes.md` pasa a `history/code-changes.<n>.md` (`<n>` = iteración). Se repiten
+     comparación/pruebas/gate/revisión y consume un intento del ciclo (máximo dos).
+   - `CHANGES REQUIRED` con `tipo_rechazo: ARQUITECTURA` → enmienda según
+     `.agents/workflows/references/enmienda-plan.md`.
+
+   **Enmienda del plan aprobado.** Aplica `.agents/workflows/references/enmienda-plan.md`. Si la enmienda cambia
+   puertos, rutas del gateway, contratos o llamadas entre servicios, tras `spring-architect` se relanza
+   `microservices-architect` con el `architecture-decision.md` nuevo y el `inter-service-design.md` vigente; el
+   anterior pasa a `history/inter-service-design.<n>.md`. Si no, no se relanza. Antes de presentar el plan enmendado,
+   repite solo para las filas nuevas o cambiadas las comprobaciones previas a la aprobación: las citas de versiones, la
+   prohibición de entradas condicionales, `validar-entornos` y `validar-gateway` si tocan entornos o gateway, y los
+   nombres DevOps. Tras aprobar: si la enmienda añade tecnologías o versiones, ejecuta `preparar-documentacion` para
+   ellas antes de escribir; después el paso 6 solo para lo nuevo o ajustado: no vuelvas a sembrar un gateway ya creado,
+   actualiza el wrapper solo si cambia y repite `validar-entornos` solo si cambian los servicios DevOps o el gateway;
+   luego recorre los pasos 7 a 10 completos.
 <!-- si devops.infraestructura=jenkins-kubernetes -->
    En la comprobación posterior de coherencia, `devops-engineer` usa modo validar si
    el diff afecta configuración/artefactos DevOps; ya se generaron antes de las pruebas.
 <!-- fin -->
 9. `tech-writer` produce docs-summary.md; actualiza el grafo solo si herramientas.codebase_memory
    es true, con `python3 -I -B .agents/scripts/codebase-memory.py --indexar`. Registra las salidas literales y estados en manifest. Cada fase ok avanza;
-   fallo vuelve con feedback, máximo dos intentos por ciclo; agotamiento o dato ausente
-   implica bloqueado. No declares éxito con comandos pendientes ni pruebas fallidas.
+   fallo vuelve con `feedback.md`, máximo dos intentos por ciclo; cuando la fase lo consume,
+   `feedback.md` pasa a `history/feedback.<n>.md`; agotamiento o dato ausente implica bloqueado. No declares éxito con
+   comandos pendientes ni pruebas fallidas.
+
+   Un `bloqueado` de `backend-developer`, `file-writer`, `devops-engineer`, `qa-engineer` o `code-reviewer` por
+   infraestructura sigue la regla de `.agents/workflows/references/ejecutar-fase.md`; si su causa nombra un archivo,
+   una dependencia o una versión fuera del plan aprobado, abre una enmienda según
+   `.agents/workflows/references/enmienda-plan.md`; cualquier otro caso detiene el flujo y se informa con la causa.
 Antes del preflight de cierre, comprueba que la tabla de fases de `manifest.md` tiene `ejecución` en cada fila con skill no omitida; `EJECUCION` obliga a repetir el cierre completo.
 
 10. Antes de declarar la entrega lista, ejecuta el **preflight completo**:
@@ -192,7 +216,7 @@ En el chat deja un resumen de 5–10 líneas: qué cambia, cuántos archivos y r
 Si el usuario pide ajustes, reescribe ese mismo archivo y explica qué cambió antes de volver a pedir aprobación.
 Al aprobar, forma `approved-plan.md` con el campo o bloque de aprobación que ya exige el consumidor: `aprobacion` con el texto literal del usuario y `fecha` en formato ISO-8601, seguido del contenido de `plan-propuesto.md` copiado sin cambios. Para operaciones destructivas, la aprobación debe nombrar explícitamente la operación, como exige el contrato vigente. «Literal» se refiere al cuerpo del plan, no al bloque de aprobación. `manifest.md` registra el seguimiento y no sustituye al campo de aprobación de `approved-plan.md`.
 
-`approved-plan.md` no se edita después de aprobarlo salvo con una enmienda aprobada. Si el comparador da «FALLO: faltan archivos declarados», «renombrado no aplicado», «retirada del índice no aplicada» o «falta ruta ignorada/excluida», o el preflight da `PLAN_ARCHIVOS`, sigue el remedio de `PLAN_ARCHIVOS` de `.agents/config/codigos.yaml`; cualquier otro fallo del comparador, detente y repórtalo.
+`approved-plan.md` no se edita después de aprobarlo salvo con una enmienda aprobada según `.agents/workflows/references/enmienda-plan.md`. Si el comparador da «FALLO: faltan archivos declarados», «renombrado no aplicado», «retirada del índice no aplicada» o «falta ruta ignorada/excluida», o el preflight da `PLAN_ARCHIVOS`, sigue el remedio de `PLAN_ARCHIVOS` de `.agents/config/codigos.yaml`; cualquier otro fallo del comparador, detente y repórtalo.
 
 Antes del preflight de cierre, comprueba que la tabla de fases de `manifest.md` tiene `ejecución` en cada fila con skill no omitida; `EJECUCION` obliga a repetir el cierre completo.
 
