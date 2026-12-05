@@ -5,7 +5,8 @@
     "lombok": "Lombok",
     "spring-cloud": "Spring Cloud",
     "spring-cloud-gateway": "Spring Cloud Gateway",
-    "spring-cloud-kubernetes": "Spring Cloud Kubernetes"
+    "spring-cloud-kubernetes": "Spring Cloud Kubernetes",
+    "spring-framework": "Spring Framework"
   },
   "fuentes": [
     {
@@ -119,6 +120,22 @@
       "tipo": "requisitos",
       "url": "https://raw.githubusercontent.com/spring-cloud/spring-cloud-release/v{version}/spring-cloud-dependencies/pom.xml",
       "secciones": "Respaldo de B10; preguntar no cita etiquetas XML",
+      "estado": "por verificar"
+    },
+    {
+      "id": "B16",
+      "tecnologia": "spring-framework",
+      "tipo": "referencia",
+      "url": "https://raw.githubusercontent.com/spring-projects/spring-framework/v{version}/framework-docs/modules/ROOT/pages/web/webmvc/{ruta}.adoc",
+      "secciones": "Spring MVC: respuestas de error (`ErrorResponse`, `ProblemDetail`, `ResponseEntityExceptionHandler`), controladores y conversión de mensajes. El valor de {ruta} se elige del listado de la carpeta en el tag",
+      "estado": "por verificar"
+    },
+    {
+      "id": "B17",
+      "tecnologia": "spring-framework",
+      "tipo": "notas",
+      "url": "https://api.github.com/repos/spring-projects/spring-framework/releases/tags/v{version}",
+      "secciones": "Notas del parche exacto de Spring Framework; el verificador acepta el tag con prefijo v/V y valida la tecnología y la versión principal del parche exacto",
       "estado": "por verificar"
     }
   ],
@@ -276,6 +293,24 @@
       {
         "host": "raw.githubusercontent.com",
         "ruta": "/projectlombok/lombok/"
+      }
+    ],
+    "spring-framework": [
+      {
+        "host": "docs.spring.io",
+        "ruta": "/spring-framework/"
+      },
+      {
+        "host": "github.com",
+        "ruta": "/spring-projects/spring-framework/"
+      },
+      {
+        "host": "raw.githubusercontent.com",
+        "ruta": "/spring-projects/spring-framework/"
+      },
+      {
+        "host": "api.github.com",
+        "ruta": "/repos/spring-projects/spring-framework/"
       }
     ]
   }

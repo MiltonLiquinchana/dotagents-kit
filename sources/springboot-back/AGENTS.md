@@ -1,8 +1,10 @@
 # Instrucciones para agentes
 
 ## Antes de empezar
-Lee siempre `.agents/stack.yaml` (parámetros del proyecto) y `.agents/rules/project.md` (descripción del
-proyecto). Los marcadores `<clave>` que aparezcan en skills, reglas o workflows se resuelven con `stack.yaml`.
+Lee `.agents/stack.yaml` (parámetros del proyecto) y `.agents/rules/project.md` (descripción del
+proyecto) al empezar la sesión; no los vuelvas a leer salvo que hayan cambiado (los escribió el usuario, un
+script o una fase), que ya no estén en tu contexto (por ejemplo, tras una compactación) o que una regla del
+workflow pida releerlos. Los marcadores `<clave>` que aparezcan en skills, reglas o workflows se resuelven con `stack.yaml`.
 
 ## Cómo trabajar
 - Para traer el primer servicio desde Spring Initializr, lee [.agents/skills/service-creator/references/servicio-initializr.md](.agents/skills/service-creator/references/servicio-initializr.md); tras pegar un servicio, lanza [.agents/workflows/incorporate-service.md](.agents/workflows/incorporate-service.md).

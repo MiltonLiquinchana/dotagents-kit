@@ -1,8 +1,10 @@
 # Instrucciones para agentes
 
 ## Antes de empezar
-Lee siempre `.agents/stack.yaml` (parámetros del proyecto) y `.agents/rules/project.md` (descripción del
-proyecto). Los marcadores `<clave>` que aparezcan en skills, reglas o workflows se resuelven con `stack.yaml`.
+Lee `.agents/stack.yaml` (parámetros del proyecto) y `.agents/rules/project.md` (descripción del
+proyecto) al empezar la sesión; no los vuelvas a leer salvo que hayan cambiado (los escribió el usuario, un
+script o una fase), que ya no estén en tu contexto (por ejemplo, tras una compactación) o que una regla del
+workflow pida releerlos. Los marcadores `<clave>` que aparezcan en skills, reglas o workflows se resuelven con `stack.yaml`.
 
 ## Cómo trabajar
 - Las skills están en `.agents/skills/<nombre>/SKILL.md`; esa ruta identifica el contenido de la skill cuando un workflow asigna una fase.

@@ -1259,7 +1259,16 @@ def entradas_heredadas(data, base):
                     entry[field].startswith(prefix)
                     for field in fields for prefix in prefixes):
                 result.append((kind, entry))
+    tecs = data.get('tecnologias', {})
+    if isinstance(tecs, dict):
+        for tech in tecs:
+            if isinstance(tech, str) and tech in base.get('tecnologias', {}):
+                result.append(('tecnologia', {'tecnologia': tech}))
     return tuple(result)
+
+
+def tecnologias_heredadas(heredadas):
+    return {entry['tecnologia'] for kind, entry in heredadas if kind == 'tecnologia'}
 
 
 def es_heredada(entry, heredadas):
@@ -1267,12 +1276,16 @@ def es_heredada(entry, heredadas):
 
 
 def avisos_heredadas(heredadas):
-    return [
-        (f'La cubierta «{entry["prefijo"]}» del catálogo del proyecto ya la incluye el catálogo base y no tiene efecto; se quitará en la próxima ampliación o retirada del catálogo.'
-         if kind == 'cubierta' else
-         f'La tecnología «{entry["tecnologia"]}» del catálogo del proyecto queda cubierta por Spring Boot en el catálogo base; retírala con retirar-catalogo --tecnologia {entry["tecnologia"]}, quitando antes sus vínculos con asociar --quitar.')
-        for kind, entry in heredadas
-    ]
+    tecs_heredadas = tecnologias_heredadas(heredadas)
+    result = []
+    for kind, entry in heredadas:
+        if kind == 'cubierta':
+            result.append(f'La cubierta «{entry["prefijo"]}» del catálogo del proyecto ya la incluye el catálogo base y no tiene efecto; se quitará en la próxima ampliación o retirada del catálogo.')
+        elif kind == 'tecnologia':
+            result.append(f'La tecnología «{entry["tecnologia"]}» del catálogo del proyecto ya está en el catálogo base, que prevalece; retírala con retirar-catalogo --tecnologia {entry["tecnologia"]}.')
+        elif entry.get('tecnologia') not in tecs_heredadas:
+            result.append(f'La tecnología «{entry["tecnologia"]}» del catálogo del proyecto queda cubierta por Spring Boot en el catálogo base; retírala con retirar-catalogo --tecnologia {entry["tecnologia"]}, quitando antes sus vínculos con asociar --quitar.')
+    return result
 
 
 def sin_cubiertas_heredadas(project, heredadas):
@@ -1291,7 +1304,10 @@ def validar_cubiertas(data, base, *, heredadas=()):
     if not isinstance(cubiertas, list):
         block('CATALOGO_PROYECTO', 'catalogo-proyecto.json: "cubiertas_por_boot" debe ser una lista.')
     existing = [(c, 'base') for c in base.get('cubiertas_por_boot', [])]
-    detectors = list(base.get('detectores', [])) + list(data.get('detectores', []))
+    tecs_heredadas = tecnologias_heredadas(heredadas)
+    detectors = list(base.get('detectores', [])) + [
+        d for d in data.get('detectores', [])
+        if not (isinstance(d, dict) and d.get('tecnologia') in tecs_heredadas)]
     for covered in cubiertas:
         if (not isinstance(covered, dict) or set(covered) - {'prefijo', 'motivo'} or
                 not isinstance(covered.get('prefijo'), str) or
@@ -1313,6 +1329,8 @@ def validar_cubiertas(data, base, *, heredadas=()):
                 cubierta_solapada(pref, ident or dpref, 'base' if d in base.get('detectores', []) else 'del proyecto')
         existing.append((covered, 'del proyecto'))
     for d in data.get('detectores', []):
+        if isinstance(d, dict) and d.get('tecnologia') in tecs_heredadas:
+            continue
         ident, pref = d.get('identificador'), d.get('prefijo')
         for covered, origin in existing:
             other = covered['prefijo']
@@ -1401,13 +1419,14 @@ def modificar_cubiertas(root, coordinate, reason, confirmed):
 def retirar_catalogo(root, tech, confirmed=False, *, cubierta_por_boot=None, motivo=None):
     with bloqueo_agents(root):
         base, project, raw, heredadas = leer_catalogo_editable(root)
-        if tech in base.get('tecnologias', {}):
+        heredada = tech in tecnologias_heredadas(heredadas)
+        if tech in base.get('tecnologias', {}) and not heredada:
             block('CATALOGO_BASE', f'La tecnología «{tech}» pertenece al catálogo base y no se puede retirar del catálogo del proyecto; no se ha cambiado nada.')
         if tech not in project.get('tecnologias', {}):
             block('CATALOGO_PROYECTO', 'La tecnología no existe en el catálogo del proyecto.')
         data = Registro(root, cargar_catalogo(root)).read()
         bound = sorted(name for name, svc in data['servicios'].items() if tech in svc['tecnologias'])
-        if bound:
+        if bound and not heredada:
             block('ASOCIADA', f'La tecnología «{tech}» tiene vínculos en documentacion.json para {",".join(bound)}, incluido cualquier estado. Retíralos antes con asociar --servicio NOMBRE --tecnologia {tech} --quitar, con vista previa y aprobación; no se ha cambiado el catálogo.')
         inventory = inventario_local(root)
         detectors = [d for d in project.get('detectores', []) if d['tecnologia'] == tech]
@@ -1436,13 +1455,14 @@ def retirar_catalogo(root, tech, confirmed=False, *, cubierta_por_boot=None, mot
             if item.get('estado') != 'del_bom' or not any(
                 item.get('coordenada', '').startswith(c) for c in covered_prefixes)
         })
-        if missing:
+        if missing and not heredada:
             block('EN_USO', f'La tecnología «{tech}» sigue en uso en {", ".join(missing)}; retirarla dejaría dependencias fuera del control documental. La conversión con --cubierta-por-boot debe cubrir todos esos usos; no se ha cambiado el catálogo.')
-        validar_catalogo_proyecto(project, base, heredadas=heredadas)
+        heredadas_restantes = entradas_heredadas(project, base)
+        validar_catalogo_proyecto(project, base, heredadas=heredadas_restantes)
         return guardar_catalogo_editado(root, project, raw, confirmed, {
             'retirada': removed, 'servicios': affected, 'cubiertas': coordinates,
             'mensaje': 'No se modifican resoluciones_bom, notebooks ni historial.' +
-                       (' La entrada queda fuera del cotejo documental para las dependencias del_bom que coincidan.' if coordinates else '')}, heredadas=heredadas)
+                       (' La entrada queda fuera del cotejo documental para las dependencias del_bom que coincidan.' if coordinates else '')}, heredadas=heredadas_restantes)
 
 
 def validar_catalogo_proyecto(data, base_catalog, *, heredadas=()):
@@ -1456,12 +1476,13 @@ def validar_catalogo_proyecto(data, base_catalog, *, heredadas=()):
     tecs = data.get('tecnologias', {})
     if not isinstance(tecs, dict):
         block('CATALOGO_PROYECTO', 'catalogo-proyecto.json: "tecnologias" debe ser un objeto.')
+    tecs_heredadas = tecnologias_heredadas(heredadas)
     for t_id, t_name in tecs.items():
         if not isinstance(t_id, str) or not isinstance(t_name, str):
             block('CATALOGO_PROYECTO', 'catalogo-proyecto.json: "tecnologias" debe mapear identificadores a nombres.')
         if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', t_id):
             block('CATALOGO_PROYECTO', f'catalogo-proyecto.json: identificador de tecnología inválido: {t_id}')
-        if t_id in base_catalog.get('tecnologias', {}):
+        if t_id in base_catalog.get('tecnologias', {}) and t_id not in tecs_heredadas:
             block('CATALOGO_PROYECTO', f'catalogo-proyecto.json: la tecnología "{t_id}" ya está en el catálogo base; no se puede redefinir.')
 
     aliases = data.get('alias', {})
@@ -1538,8 +1559,9 @@ def validar_catalogo_proyecto(data, base_catalog, *, heredadas=()):
         if d_tipo == 'bom_gestionado' and not d.get('bom'):
             block('CATALOGO_PROYECTO', 'catalogo-proyecto.json: detector de tipo "bom_gestionado" requiere indicar "bom".')
 
-        # Comprobar colisión con catálogo base
-        for bd in base_detectores:
+        # Comprobar colisión con catálogo base; las entradas heredadas no colisionan.
+        colisiones = () if d_tec in tecs_heredadas else base_detectores
+        for bd in colisiones:
             b_tipo = bd.get('tipo')
             if d_tipo == b_tipo or {d_tipo, b_tipo}.issubset({'dependencia', 'bom_gestionado'}):
                 b_ident = bd.get('identificador')
@@ -1569,19 +1591,24 @@ def cargar_catalogo(root):
         block('CATALOGO_PROYECTO', 'catalogo-proyecto.json es ilegible o no es JSON válido; revisa el archivo.')
     heredadas = entradas_heredadas(data, base)
     validar_catalogo_proyecto(data, base, heredadas=heredadas)
+    tecs_heredadas = tecnologias_heredadas(heredadas)
     fusion = {
         'tecnologias': dict(base.get('tecnologias', {})),
         'fuentes': list(base.get('fuentes', [])),
         'detectores': list(base.get('detectores', [])),
         'cubiertas_por_boot': list(base.get('cubiertas_por_boot', []))
     }
-    fusion['alias'] = dict(data.get('alias', {}))
+    fusion['alias'] = {t: v for t, v in data.get('alias', {}).items() if t not in tecs_heredadas}
     fusion['dominios_oficiales'] = dict(base.get('dominios_oficiales', {}))
-    fusion['dominios_oficiales'].update(data.get('dominios_oficiales', {}))
-    fusion['tecnologias'].update(data.get('tecnologias', {}))
-    fusion['fuentes'].extend(data.get('fuentes', []))
+    fusion['dominios_oficiales'].update(
+        {t: v for t, v in data.get('dominios_oficiales', {}).items() if t not in tecs_heredadas})
+    fusion['tecnologias'].update(
+        {t: n for t, n in data.get('tecnologias', {}).items() if t not in tecs_heredadas})
+    fusion['fuentes'].extend(
+        f for f in data.get('fuentes', []) if f.get('tecnologia') not in tecs_heredadas)
     fusion['detectores'].extend(
-        d for d in data.get('detectores', []) if not es_heredada(d, heredadas))
+        d for d in data.get('detectores', []) if not es_heredada(d, heredadas)
+        and d.get('tecnologia') not in tecs_heredadas)
     fusion['cubiertas_por_boot'].extend(
         c for c in data.get('cubiertas_por_boot', []) if not es_heredada(c, heredadas))
     fusion['avisos_catalogo'] = avisos_heredadas(heredadas)
@@ -1620,6 +1647,8 @@ def _ampliar_catalogo(root, tech, name, detectors_raw, sources_raw, confirmed, d
 
     heredadas = entradas_heredadas(proj_data, base_catalog)
     validar_catalogo_proyecto(proj_data, base_catalog, heredadas=heredadas)
+    if tech in tecnologias_heredadas(heredadas):
+        block('CATALOGO_PROYECTO', f'La tecnología «{tech}» del catálogo del proyecto ya está en el catálogo base, que prevalece; retírala con retirar-catalogo --tecnologia {tech} antes de ampliarla.')
     avisos = avisos_heredadas(heredadas)
 
     if aliases_raw and tech in base_catalog['tecnologias']:

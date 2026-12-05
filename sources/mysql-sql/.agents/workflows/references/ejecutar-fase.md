@@ -14,6 +14,12 @@ El orquestador coordina; no acumula en su contexto el trabajo pesado de las fase
 - **No lee las `SKILL.md` de las fases.** Para lanzarlas le basta su ruta en el mensaje fijo; si necesita validar algo concreto de una skill, busca solo esa línea.
 - **`.agents/config/codigos.yaml`, solo por el código que necesita** (`rg -n '^  CODIGO:' .agents/config/codigos.yaml`), nunca entero.
 - **No repite el diagnóstico de una fase.** Si una fase devuelve un problema que ya investigó, por ejemplo versiones divergentes con las salidas de `dependencyInsight` que guardó, el orquestador no vuelve a ejecutar ni a ampliar esas órdenes en su sesión: usa el artefacto de la fase (su informe y las salidas guardadas que cita). Si hace falta una enmienda, la fase que la propone recibe como entradas ese informe y esas salidas, según el mecanismo de enmiendas de cada workflow. Si falta una orden que el plan aprobado no autoriza, se incluye en la enmienda para que el usuario la apruebe; el orquestador no la ejecuta antes. No se crean skills ni fases nuevas, y no cambian los permisos. No afecta a las comprobaciones que el workflow asigna al orquestador (compilación, comparadores, cotejos): esas se ejecutan igual aunque una fase haya hecho algo parecido.
+- **Espera sin vigilar.** Tras lanzar una fase, el orquestador espera su fin con la espera más larga que permita la
+  herramienta y no consulta el estado de la fase entre esperas. Si la herramienta avisa sola cuando la fase termina,
+  usa ese aviso; si lanzar la fase ya bloquea hasta su fin, no hay espera aparte. Ejemplo verificado: en Codex,
+  `wait_agent` con `timeout_ms: 3600000`, sin `list_agents`; vuelve en cuanto la fase termina. Si la espera vuelve
+  sin que la fase haya terminado, espera otra vez con el máximo. Tras dos esperas máximas seguidas sin fin, consulta
+  el estado una sola vez; si sigue en curso, informa al usuario y espera su indicación, sin relanzar.
 
 ## Cómo se lanza
 
@@ -29,26 +35,67 @@ En Codex, `fork_turns: "none"` arranca el subagente sin heredar el historial del
 
 ## Modelo del subagente
 
-El techo es el modelo de la sesión (heredado). El orquestador nunca elige un modelo superior al de la sesión. Si la herramienta no permite elegir modelo, se usa el heredado y se registra así.
+El techo es el modelo de la sesión (heredado): nunca se elige un modelo superior al de la sesión. Hay tres niveles:
 
-**Heredado** para toda skill que decide: analiza contexto, diseña o planifica, implementa código nuevo, escribe o diagnostica pruebas, revisa, genera DevOps o crea servicios o perfiles. También para toda fase cuyas entradas incluyan configuración: `application*`, `.env*`, `devops/`, build o dependencias.
+- **Profundo:** el modelo de la sesión (heredado).
+- **Estándar:** un modelo de programación de uso general de la misma herramienta, por debajo del de la sesión.
+- **Ligero:** el modelo más económico de la misma herramienta que siga sirviendo para programar.
 
-**Ligero** (un modelo más ligero de la misma herramienta) solo si la fase ejecuta algo ya decidido y un script o el orquestador comprueba su salida:
+Si dos niveles darían el mismo modelo (por ejemplo, la sesión ya usa uno de nivel estándar, o la herramienta solo
+ofrece uno por debajo), se funden: el nivel inferior usa el modelo del superior.
 
-- un escritor que aplica un `code-changes*.md` aprobado sin configuración (lo verifican la compilación y el comparador);
-- el que persiste notas de conocimiento.
+**Esfuerzo de razonamiento**, si la herramienta lo permite elegir: profundo, el de la sesión; estándar, medio;
+ligero, bajo. Nunca por encima del de la sesión. Si la herramienta no lo permite, se omite.
 
-**Precedencia.** Si una fase cumple las dos condiciones, gana heredado. Ante la duda, heredado. Si la herramienta no deja elegir modelo, también heredado.
+**Cómo decide el orquestador.** Elige el nivel con lo que ya tiene en su contexto: el paso del workflow, la skill
+de la fase, la lista de entradas que le va a pasar y, si existe, el plan aprobado. No abre ni lee archivos para
+decidirlo. Después traduce el nivel a un modelo: solo valen identificadores que la herramienta ofrezca en su
+esquema o en su contexto; nunca inventa uno. Si no hay ninguno que elegir, o el modelo del subagente viene de la
+configuración de la herramienta y no se elige en cada llamada, usa el heredado y lo registra así.
 
-**Escalado.** Si la fase ligera falla la validación, se repite una vez con el heredado, en una fila nueva con `iteración` +1. Este escalado no consume los intentos que permite cada workflow.
+**Barreras (precedencia, de mayor a menor).**
 
-Un modelo ligero obedece peor las reglas, así que solo se usa donde los scripts ponen las barreras. El ahorro de tokens viene de ejecutar cada paso en un agente nuevo; el modelo ligero solo abarata el token.
+1. Profundo si la fase va a leer o editar configuración o credenciales: `application*`, `.env*`, `devops/`, cuentas
+   o Secrets, archivos de build o de dependencias. El orquestador lo sabe por el paso del workflow o por la lista de
+   archivos del plan aprobado. Ejecutar el build o los tests sin leer ni editar esos archivos no activa la barrera.
+   Si no puede saberlo sin abrir nada, profundo.
+2. Profundo para toda fase que diseña, planifica o revisa.
+3. Ante la duda, el nivel superior.
 
-| Modelo | Skills |
+| Nivel | Skills |
 |---|---|
-| Heredado | `db-architect`, `performance-optimizer`, `profile-installer`, `sql-code-reviewer`, `sql-context-analyzer`, `sql-developer`, `sql-object-analyzer`, `sql-tech-writer`, `sql-test-engineer` |
+| Profundo | `db-architect`, `performance-optimizer`, `sql-code-reviewer`, `profile-installer` |
+| Estándar | `sql-developer`, `sql-test-engineer`, `sql-context-analyzer`, `sql-object-analyzer`, `sql-tech-writer` |
 | Ligero (solo bajo todas las condiciones) | `sql-writer`, solo para persistir SQL ya aprobado mediante `nb-edit.py`, con convenciones y destino resueltos, sin configuración y con cotejo posterior por el orquestador. |
 | Ligero (solo bajo todas las condiciones) | `knowledge-writer`, solo al persistir notas de contexto ya generado, sin configuración en entradas/código y con salida comprobada por el orquestador. |
+
+La primera barrera manda sobre la tabla: una fase estándar o ligera que va a leer o editar configuración va con
+profundo (por ejemplo, `tech-writer` cuando el paso le pide informar de la configuración de cada perfil).
+
+**Escalado.** Si una fase estándar o ligera falla la validación de «## Validación del resultado» o una comprobación
+por script del workflow (comparador, cotejo), se repite una vez un nivel más arriba, saltando los niveles que
+compartan modelo, en una fila nueva con `iteración` +1. Este escalado no consume los intentos del workflow. Como
+máximo hay un escalado de este tipo por fase y RUN; si vuelve a fallar, se sigue la regla del workflow.
+
+Una salida que falta o un frontmatter inválido siguen la regla de cada workflow (detenerse), sin escalado. Un
+rechazo de la revisión o un fallo de compilación siguen la ruta de corrección del workflow y consumen su iteración,
+como hoy; en esa iteración, la fase que se relanza va un nivel más arriba que la vez anterior. No se escala por un
+bloqueo de infraestructura ni por un `bloqueado` que pide un dato o una enmienda.
+
+**Registro.** La columna `ejecución` del manifest lleva una de estas formas literales:
+
+- `subagente (modelo: <nombre>, nivel: <nivel>)`, si el orquestador eligió el modelo (también en profundo, con el
+  nombre del modelo de la sesión si lo conoce);
+- `subagente (modelo: heredado, nivel: profundo)`, si eligió profundo sin conocer el nombre;
+- `subagente (modelo: heredado)`, solo si la herramienta no deja elegir;
+- `misma sesión`, como hoy.
+
+Debajo de la tabla de fases, una línea por fase con el motivo del nivel en pocas palabras. El nombre del modelo no
+puede contener paréntesis ni el carácter `|`: el preflight no acepta esa fila.
+
+Un modelo ligero obedece peor las reglas, así que el ligero solo se usa donde un script comprueba la salida; el
+estándar, para fases que escriben con plan aprobado o documentan y cuyo resultado revisa otra fase o un script. El
+ahorro de tokens viene de ejecutar cada paso en un agente nuevo; el nivel solo abarata el token.
 
 ## Mensaje fijo para el subagente
 
@@ -73,7 +120,7 @@ Relee tu salida antes de responder: el `estado` que anuncias es el del frontmatt
 Al volver, el orquestador comprueba que el archivo existe y valida su cabecera (`estado`, `entradas_leidas`). El subagente declara qué ficheros de entrada leyó completos; si no leyó alguno, lo indica y la fase no acepta una salida que afirme lo contrario. En un reintento comprueba además que se usó `feedback.md`.
 El estado lo da el **frontmatter del artefacto escrito**, no el mensaje final del subagente. Si el mensaje final y el frontmatter no coinciden, el orquestador relee el artefacto: si está completo y es válido, sigue con el estado del frontmatter y lo anota en el manifest; si no, para e informa al usuario.
 Al validar una fase, el orquestador **cierra su subagente** para que no quede activo consumiendo contexto. Ciérralo si la herramienta lo permite (en Codex, `close_agent`; `interrupt_agent` si sigue ejecutando); si no lo permite, comprueba con `list_agents` que terminó y anótalo en el manifest. Antes del `git commit`, comprueba que no queda ningún subagente activo.
-En `manifest.md`, cada paso con skill deja una fila de la tabla de fases (`| paso | skill o "workflow" | entradas | salida | estado | ejecución | iteración |`). La columna `ejecución` lleva `subagente (modelo: <nombre>)`, si el orquestador eligió el modelo; `subagente (modelo: heredado)`, si la herramienta no permite elegir; o `misma sesión`, solo según «## Sin subagentes (último recurso)». Una fase sin `ejecución` no se valida. Un paso omitido lleva `estado` `omitido` y no necesita `ejecución`. Un reintento, un escalado (D) o el relanzamiento de una fase bloqueada por infraestructura tras resolverla añade una fila con `iteración` +1; el relanzamiento por infraestructura no consume los intentos del workflow. El preflight de cierre lo comprueba. No anotes subagente si no lo lanzaste.
+En `manifest.md`, cada paso con skill deja una fila de la tabla de fases (`| paso | skill o "workflow" | entradas | salida | estado | ejecución | iteración |`). La columna `ejecución` lleva `subagente (modelo: <nombre>, nivel: <nivel>)`, si el orquestador eligió el modelo (también en profundo, con el nombre del modelo de la sesión si lo conoce); `subagente (modelo: heredado, nivel: profundo)`, si eligió profundo sin conocer el nombre; `subagente (modelo: heredado)`, solo si la herramienta no deja elegir; o `misma sesión`, solo según «## Sin subagentes (último recurso)». Debajo de la tabla, una línea por fase con el motivo del nivel en pocas palabras. Una fase sin `ejecución` no se valida. Un paso omitido lleva `estado` `omitido` y no necesita `ejecución`. Un reintento, un escalado de «## Modelo del subagente» o el relanzamiento de una fase bloqueada por infraestructura tras resolverla añade una fila con `iteración` +1; el relanzamiento por infraestructura no consume los intentos del workflow. El preflight de cierre lo comprueba. No anotes subagente si no lo lanzaste.
 
 **Bloqueo por infraestructura.** Una fase está bloqueada por infraestructura cuando su artefacto tiene `estado: bloqueado` y la causa, buscada con `grep` en el campo `causa` o `veredicto` del frontmatter, si existe, o en la línea de causa del cuerpo, contiene `BLOCKED (infraestructura)` o uno de estos códigos: `HERRAMIENTA`, `OPEN_NOTEBOOK`, `GRAFO`, `TGREP`. Cualquier otro `bloqueado` (falta un dato, una entrada o un artefacto, o hace falta una enmienda) sigue la regla de su ruta.
 
