@@ -1516,9 +1516,24 @@ def ejecutar(args):
             continue
         if rel in archivos:
             continue
+        partes = rel.replace("\\", "/").split("/")
+        if os.path.isabs(rel) or ".." in partes or rel != os.path.normpath(rel).replace("\\", "/"):
+            print(f"\n⚠️  `.generado.json` registra `{rel}`, que no es una ruta dentro de `.agents/`: "
+                  "no se borra; revisa ese registro.")
+            omitidos.append(rel)
+            continue
         destino = ruta_destino(rel)
+        if os.path.islink(destino):
+            print(f"\n⚠️  `{rel}` es un enlace simbólico: no se borra.")
+            omitidos.append(rel)
+            continue
         if os.path.isfile(destino):
             viejo_bytes = leer_binario(destino)
+            if sha256_bin(viejo_bytes) != registros_previos[rel]:
+                print(f"\n⚠️  `{rel}` ya no se genera, pero lo editaste a mano (su sha256 no coincide con "
+                      "`.generado.json`): no se borra; decide tú si lo conservas.")
+                omitidos.append(rel)
+                continue
             if es_texto(viejo_bytes):
                 print(f"\n--- el archivo `/{rel}` ya no se genera con esta configuración; "
                       "diff de lo que se borrará:")

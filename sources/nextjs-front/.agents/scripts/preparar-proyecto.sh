@@ -8,7 +8,9 @@ CHANGED=0
 ensure_line() {
   local file="$1" line="$2"
   [ -f "$file" ] || : > "$file"
-  if ! grep -Fqx -- "$line" "$file"; then printf '%s\n' "$line" >> "$file"; echo "añadido $line a $file"; CHANGED=1; fi
+  if ! grep -Fqx -- "$line" "$file"; then
+    if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then printf '\n' >> "$file"; fi
+    printf '%s\n' "$line" >> "$file"; echo "añadido $line a $file"; CHANGED=1; fi
 }
 COMPROBAR=0
 ARRANCAR_TGREP=0

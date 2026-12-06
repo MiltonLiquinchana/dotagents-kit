@@ -50,7 +50,10 @@ class SalidaPreflight:
     def abrir(self, path):
         try:
             path.parent.mkdir(exist_ok=True)
-            self.archivo = path.open('w', encoding='utf-8')
+            if path.parent.is_symlink():
+                raise OSError('la caché es un enlace simbólico')
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+            self.archivo = os.fdopen(fd, 'w', encoding='utf-8')
             self.archivo.write(''.join(self.prefijo or []))
             self.archivo.flush()
         except OSError:

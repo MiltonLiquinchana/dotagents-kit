@@ -180,6 +180,14 @@ def main():
             print("encabezados buscables: los que mencionen 'archivo', 'objeto' o 'afectados'.")
         return 2
 
+    fuera = sorted(r for r in rutas_plan | rutas_pruebas
+                   if r.startswith(("/", "~")) or ".." in r.replace("\\", "/").split("/") or re.match(r"^[A-Za-z]:", r))
+    if fuera:
+        for ruta in fuera:
+            print(f"FALLO: ruta fuera del repositorio en el plan: {ruta}")
+        print("el plan solo lista rutas relativas a la raíz del repositorio; lo de otro repositorio va en texto, sin tildes.")
+        return 2
+
     sufijo_ignorados = f"; ignorados: {', '.join(args.ignorar)}" if args.ignorar else ""
     if args.solo_plan:
         print(f"OK: el plan declara {len(rutas_plan)} archivos y {len(rutas_pruebas)} pruebas permitidas{sufijo_ignorados}")
@@ -205,7 +213,11 @@ def main():
             if not Path(ruta).exists() or not any(row['ruta'] == ruta and row['estado'][0] == 'D' for row in estados):
                 errores.append('retirada del índice no aplicada: ' + ruta)
         else:
-            clase = clase_ruta(ruta, args.ignorar)
+            try:
+                clase = clase_ruta(ruta, args.ignorar)
+            except ValueError as e:
+                print(f"FALLO: {e} ({ruta})", file=sys.stderr)
+                return 2
             if clase:
                 especiales.add(ruta)
                 if Path(ruta).exists():

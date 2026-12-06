@@ -1251,7 +1251,12 @@ def configuracion_servicio(raiz, servicio, claves=None, perfil=None, listar=Fals
     result = {'servicio': servicio, 'archivos': []}
     if not resources.is_dir():
         return result
-    protected = re.compile(r'password|passwd|username|secret|token|key|credential|private', re.I)
+    protected = re.compile(r'password|passwd|username|secret|token|key|credential|private|webhook|dsn', re.I)
+    try:
+        perfil_privado = 'application-' + (stack_local(raiz).get('backend', {}).get('perfil_local') or 'feature')
+    except Exception:
+        perfil_privado = 'application-feature'
+    privados = {'application-feature', perfil_privado}
     variable = re.compile(r'\$\{([A-Za-z_][A-Za-z0-9_]*)(:)?[^}]*\}')
     for file in sorted(resources.iterdir()):
         if not re.fullmatch(r'application(?:-[\w-]+)?\.(?:yaml|yml|properties)', file.name):
@@ -1283,12 +1288,12 @@ def configuracion_servicio(raiz, servicio, claves=None, perfil=None, listar=Fals
                 for key in claves:
                     raw, continuada = entries.get(key, (None, False))
                     item = dict(presente=key in entries, valor=None, variable=None, respaldo=None,
-                                oculto=file.stem == 'application-feature' or bool(protected.search(key)))
+                                oculto=file.stem in privados or bool(protected.search(key)))
                     if key in entries and not continuada:
                         matches = list(variable.finditer(raw))
                         if len(matches) == 1:
                             item.update(variable=matches[0][1], respaldo=matches[0][2] is not None)
-                        if re.search(r'(?i)[a-z][a-z0-9+.-]*://[^/\s]*@', raw):
+                        if _valor_sensible(raw):
                             item['oculto'] = True
                         if not item['oculto'] and '${' not in raw:
                             item['valor'] = raw
@@ -1324,7 +1329,7 @@ def configuracion_servicio(raiz, servicio, claves=None, perfil=None, listar=Fals
             values = {}
             for key in claves:
                 item = dict(presente=key in entries, valor=None, variable=None, respaldo=None,
-                            oculto=file.stem == 'application-feature' or bool(protected.search(key)))
+                            oculto=file.stem in privados or bool(protected.search(key)))
                 if key in entries:
                     n, indent = entries[key]
                     raw = lines[n].split(':', 1)[1]
@@ -1333,7 +1338,7 @@ def configuracion_servicio(raiz, servicio, claves=None, perfil=None, listar=Fals
                         item.update(variable=matches[0][1], respaldo=matches[0][2] is not None)
                     # El lector escalar elimina respaldos antes de devolver el valor.
                     value = _yaml_valor(lines, n, indent)
-                    if isinstance(value, str) and re.search(r'(?i)[a-z][a-z0-9+.-]*://[^/\s]*@', value):
+                    if isinstance(value, str) and _valor_sensible(value):
                         item['oculto'] = True
                     if (not item['oculto'] and not matches and isinstance(value, str)
                             and '${' not in value and not value.startswith(('|', '>', '{', '[', '&', '*', '!'))):
@@ -1342,6 +1347,19 @@ def configuracion_servicio(raiz, servicio, claves=None, perfil=None, listar=Fals
             result['archivos'].append(dict(archivo=archivo, documento=number,
                                            activacion=activation, claves=values))
     return result
+
+
+RE_VALOR_SENSIBLE = re.compile(
+    r'(?i)[a-z][a-z0-9+.-]*://[^/\s]*@'                       # credenciales en la URL
+    r'|[?&;](?:password|passwd|pwd|pass|secret|token|access_token|api[_-]?key|key|sig|signature|auth)=[^&\s]'
+    r'|\b(?:bearer|basic)\s+[a-z0-9._~+/=-]{8,}'               # cabeceras de autorización
+    r'|hooks\.slack\.com/|/webhooks?/[^\s]*[a-z0-9_-]{16,}'    # webhooks con token en la ruta
+    r'|-----BEGIN [A-Z ]*PRIVATE KEY')
+
+
+def _valor_sensible(texto):
+    """True si el valor lleva un secreto dentro, aunque la clave no lo parezca."""
+    return bool(RE_VALOR_SENSIBLE.search(texto))
 
 
 def cmd_config(raiz, argv_rest):

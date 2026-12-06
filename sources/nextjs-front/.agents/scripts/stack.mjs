@@ -307,6 +307,8 @@ function validarDatos(data, meta, opciones = cargarOpciones()) {
   for (const clave of REQUIRED) {
     if (obtener(data, clave) === undefined) bloqueado(`falta la clave obligatoria ${clave}`);
   }
+  const eslintConfig = obtener(data, 'frontend.eslint_config');
+  if (typeof eslintConfig !== 'string' || !eslintConfig.trim() || eslintConfig.startsWith('/') || eslintConfig.split('/').some(p => !p || p === '..' || p.startsWith('.env')) || eslintConfig.includes(String.fromCharCode(92)) || /^[A-Za-z]+:/.test(eslintConfig) || /[\r\n\0]/.test(eslintConfig)) bloqueado('frontend.eslint_config debe ser una ruta relativa no vacía dentro del repositorio, sin .., barra inicial ni contrabarras');
   const patrones = {"controlador_interfaz": "{Entidad}", "controlador_implementacion": "{Entidad}", "servicio_interfaz": "{Entidad}", "servicio_implementacion": "{Entidad}", "repositorio_interfaz": "{Entidad}", "repositorio_implementacion": "{Entidad}", "modelo": "{Entidad}", "request": "{Entidad}", "response": "{Entidad}", "archivo_seccion_ui": "{nombre}"};
   for (const [key, comodin] of Object.entries(patrones)) {
     const value = obtener(data, 'nomenclatura.' + key);

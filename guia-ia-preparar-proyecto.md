@@ -549,7 +549,7 @@ su estado sin escribir, como se indica en esos puntos.
 
    ```bash
    cd "<PROYECTO>" && python3 -I -B .agents/actualizar.py --kit <KIT> --simular 2>&1 | grep -E '^(crear|modificar|borrar): ' | cut -d: -f1 | sort | uniq -c
-   cd "<PROYECTO>" && python3 -I -B .agents/actualizar.py --kit <KIT> --simular 2>&1 | grep -E '^(falta en tu stack.yaml|ya no se usa|BLOCKED|ERROR|crearía)'
+   cd "<PROYECTO>" && python3 -I -B .agents/actualizar.py --kit <KIT> --simular 2>&1 | grep -E '^(falta en tu stack.yaml|ya no se usa|BLOCKED|ERROR|crearía)|existe y no lo generó|omitido:'
    ```
 
    Enséñale cuántos archivos crea, modifica y borra, y las líneas del segundo comando: avisos de claves,
@@ -568,8 +568,11 @@ su estado sin escribir, como se indica en esos puntos.
    cd "<PROYECTO>" && python3 -I -B .agents/actualizar.py --kit <KIT> --si
    ```
 
-   `--si` responde a la confirmación del script; en la primera generación no hay archivos editados a mano
-   que pueda sobrescribir. La prohibición de `--si` se refiere solo al estado inicial del paso 1:
+   `--si` responde a la confirmación del script y sobrescribe sin preguntar. Si la simulación mostró
+   «existe y no lo generó» (por ejemplo, un `AGENTS.md` que ya traía el proyecto o que creó otra
+   herramienta), no ejecutes `--si` todavía: dile qué archivo es, que se reemplazará entero y que su
+   contenido propio puede ir después a `rules/project.md`. Sigue solo cuando él lo haya guardado o
+   movido por su cuenta, o te diga expresamente que lo sobrescribas. La prohibición de `--si` se refiere solo al estado inicial del paso 1:
    si allí ya existía un `.agents` generado, esta guía se detiene; no lo fuerces.
    Si no sabes si la generación con `--si` llegó a ejecutarse (sesión compactada, herramienta cortada u
    orden fallida), no la relances: ejecuta la simulación de 7.1 y comprueba si existe el registro:
