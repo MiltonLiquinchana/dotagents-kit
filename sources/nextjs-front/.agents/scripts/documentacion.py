@@ -2241,6 +2241,75 @@ class Registro:
         return expected, entry
 
 
+def _copia_revision_habilitada(root):
+    try:
+        ignored = subprocess.run(['git', 'check-ignore', '-q', '.agents/.cache/'],
+                                 cwd=root.parent, capture_output=True).returncode == 0
+    except OSError:
+        ignored = False
+    cache = root / '.cache'
+    destino = cache / 'fuentes-revisadas'
+    return ignored and not cache.is_symlink() and not destino.is_symlink()
+
+
+def _guardar_copia_revision(root, sha, raw, url, mime):
+    if not re.fullmatch(r'[0-9a-f]{64}', sha) or not _copia_revision_habilitada(root):
+        return
+    destino = root / '.cache' / 'fuentes-revisadas'
+    try:
+        destino.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return
+    for nombre, contenido in ((sha, raw),
+                              (sha + '.json', json.dumps({'url': url, 'mime': mime}).encode('utf-8'))):
+        ruta = destino / nombre
+        if ruta.exists() or ruta.is_symlink():
+            continue
+        temporal = destino / ('.' + nombre + '.' + os.urandom(8).hex() + '.tmp')
+        try:
+            fd = os.open(temporal, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        except OSError:
+            continue
+        try:
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(contenido)
+            os.replace(temporal, ruta)
+        except OSError:
+            try:
+                temporal.unlink()
+            except OSError:
+                pass
+
+
+def _leer_copia_revision(root, sha, url):
+    if not sha or not re.fullmatch(r'[0-9a-f]{64}', sha):
+        return None
+    destino = root / '.cache' / 'fuentes-revisadas'
+    try:
+        fd = os.open(destino / (sha + '.json'), os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    try:
+        with os.fdopen(fd, 'rb') as stream:
+            datos = json.loads(stream.read().decode('utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(datos, dict) or datos.get('url') != url or not isinstance(datos.get('mime'), str):
+        return None
+    try:
+        fd = os.open(destino / sha, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    try:
+        with os.fdopen(fd, 'rb') as stream:
+            raw = stream.read()
+    except OSError:
+        return None
+    if hashlib.sha256(raw).hexdigest() != sha:
+        return None
+    return raw, datos['mime']
+
+
 class Client:
     def __init__(self):
         self.root = Path(__file__).resolve().parents[1]
@@ -2697,8 +2766,8 @@ class Client:
                 return found
         block('LIMITE', 'No se pudo comprobar toda la lista de fuentes del notebook.')
 
-    def load(self, identifier, url, entry_id, confirmed, negative=False, *, archivo=None, usuario_url=False,
-             tipo=None, publica=False, correspondencia=False, sha_aprobado=None, procedencia=None, revalidar=False, prefix=''):
+    def _load(self, identifier, url, entry_id, confirmed, negative=False, *, archivo=None, usuario_url=False,
+              tipo=None, publica=False, correspondencia=False, sha_aprobado=None, procedencia=None, revalidar=False, prefix=''):
         if revalidar and (archivo is not None or usuario_url or not entry_id):
             block('REVALIDAR', '--revalidar solo admite URL de fuentes del catálogo.')
         if revalidar and not confirmed:
@@ -2722,7 +2791,11 @@ class Client:
                 evidence.update(origen='usuario-archivo', archivo=name, archivo_sha256=hashlib.sha256(raw).hexdigest())
             else:
                 self.check_url(url, None, meta)
-                raw, detected_mime = self.public.fetch(url)
+                copia = _leer_copia_revision(self.root, sha_aprobado, url) if confirmed and sha_aprobado else None
+                if copia is None:
+                    raw, detected_mime = self.public.fetch(url)
+                else:
+                    raw, detected_mime = copia
                 name = Path(urllib.parse.urlsplit(url).path).name or 'documentacion'
                 if Path(name).suffix.lower() not in ('.pdf', '.html', '.htm', '.md', '.markdown', '.txt', '.adoc'):
                     name += '.pdf' if detected_mime == 'application/pdf' else '.html' if detected_mime == 'text/html' else '.txt'
@@ -2737,9 +2810,11 @@ class Client:
             if not official:
                 self.warnings.append('FUENTE_NO_OFICIAL: La fuente no está acreditada como oficial para esta tecnología; se registrará oficial=false. Requiere aprobación expresa.')
             if not confirmed:
+                if usuario_url:
+                    _guardar_copia_revision(self.root, evidence['aprobacion_sha256'], raw, url, detected_mime)
                 return {'propuesta': evidence, 'mensaje': 'Revisa contenido, procedencia y correspondencia; aprueba este sha256 con --sha256-aprobado y --confirmar. No se cargó.'}
             if sha_aprobado != evidence['aprobacion_sha256']:
-                block('APROBACION_HASH', 'La aprobación no corresponde a los bytes revisados; revisa la propuesta y confirma su sha256 antes de cargar.')
+                block('APROBACION_HASH', 'La aprobación no corresponde a los bytes revisados. Si la página cambia en cada descarga y no queda la copia de la revisión, repite la revisión sin `--confirmar` y aprueba el hash nuevo.')
         else:
             if tipo is not None or correspondencia or sha_aprobado or procedencia or publica:
                 block('ARGUMENTOS', 'Las opciones de fuentes del usuario no se aplican al catálogo.')
@@ -2893,6 +2968,20 @@ class Client:
         record = dict(evidence, administrado_por=OWNER, fuente=source_id, tipo=entry['tipo'], version=meta['version'], valida=False)
         return self.finalizar_carga(identifier, meta, entry, record, transformation_id,
                                     url, embed, negative, user_source, usuario_url, text)
+
+    def load(self, identifier, url, entry_id, confirmed, negative=False, *, archivo=None, usuario_url=False,
+             tipo=None, publica=False, correspondencia=False, sha_aprobado=None, procedencia=None, revalidar=False, prefix=''):
+        resultado = self._load(identifier, url, entry_id, confirmed, negative, archivo=archivo, usuario_url=usuario_url,
+                               tipo=tipo, publica=publica, correspondencia=correspondencia, sha_aprobado=sha_aprobado,
+                               procedencia=procedencia, revalidar=revalidar, prefix=prefix)
+        if usuario_url and confirmed and sha_aprobado and re.fullmatch(r'[0-9a-f]{64}', sha_aprobado):
+            destino = self.root / '.cache' / 'fuentes-revisadas'
+            for nombre in (sha_aprobado, sha_aprobado + '.json'):
+                try:
+                    (destino / nombre).unlink()
+                except OSError:
+                    pass
+        return resultado
 
     def preparar_validacion_carga(self, identifier, meta):
         transforms = [t for t in self.items('/api/transformations') if t.get('name') == NAME]

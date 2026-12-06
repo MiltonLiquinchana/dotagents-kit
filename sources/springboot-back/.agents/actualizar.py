@@ -678,11 +678,13 @@ def sha256_bin(contenido_bytes):
 def iterar_archivos(raiz, saltar_top=None):
     for diractual, dirnames, filenames in os.walk(raiz):
         rel_dir = "" if os.path.relpath(diractual, raiz) == "." else os.path.relpath(diractual, raiz)
-        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        dirnames[:] = [d for d in dirnames if d not in {"__pycache__", "logs", ".cache"}]
         if rel_dir == "" and saltar_top:
             dirnames[:] = [d for d in dirnames if d not in saltar_top]
             filenames = [n for n in filenames if n not in saltar_top]
         for n in sorted(filenames):
+            if n.endswith(".log"):
+                continue
             ruta = os.path.join(diractual, n)
             rel = os.path.normpath(os.path.join(rel_dir, n)) if rel_dir else n
             yield ruta, rel
