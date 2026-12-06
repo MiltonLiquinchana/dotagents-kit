@@ -654,6 +654,9 @@ def registro_mode(argv):
 
 
 def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        sys.stdout.write(__doc__ or "")
+        return 0
     if any(a in argv for a in ("--nombres", "--registro", "--registro-nomenclatura")):
         try:
             return registro_mode(argv)
@@ -671,7 +674,7 @@ def main(argv):
             base = argv[i + 1]
             i += 1
         else:
-            sys.stderr.write(f"BLOCKED (infraestructura): argumento desconocido: {argv[i]}\n")
+            sys.stderr.write(f"ERROR de uso: argumento desconocido: {argv[i]} (consulta --help)\n")
             return 2
         i += 1
     return {"gate": lambda: run_gate(base), "canary": run_canary, "calibrate": run_calibrate}[mode]()

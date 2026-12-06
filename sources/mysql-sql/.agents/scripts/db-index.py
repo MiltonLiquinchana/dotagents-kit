@@ -164,6 +164,9 @@ def card(o):
 
 
 def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        sys.stdout.write(__doc__ or "")
+        return 0
     root = sqlnb.repo_root()
     os.chdir(root)
     sin_datos = '--sin-datos-prueba' in argv
@@ -201,7 +204,7 @@ def main(argv):
         result = [{"procedimiento": c["nombre"], "parametros": c["parametros"], "alias_resultado": c["alias_resultado"]}
                   for c in (card(o) for o in objs if o["tipo"] == "PROCEDURE")]
     else:
-        sys.stderr.write("BLOCKED (infraestructura): uso: db-index.py [--object N | --table T | --list TIPO | --contracts]\n")
+        sys.stderr.write("ERROR de uso: db-index.py [--object N | --table T | --list TIPO | --contracts]\n")
         return 2
     json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")

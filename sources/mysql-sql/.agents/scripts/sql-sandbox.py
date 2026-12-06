@@ -366,7 +366,15 @@ def cleanup_orphans():
     return 0
 
 
+def usage(msg):
+    sys.stderr.write(f"ERROR de uso: {msg} (consulta --help)\n")
+    return 2
+
+
 def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        sys.stdout.write(__doc__ or "")
+        return 0
     if "--canary" in argv:
         return canary()
     if "--cleanup" in argv:
@@ -374,7 +382,7 @@ def main(argv):
     if argv and argv[0] == "explain" and len(argv) > 1:
         return explain(argv[1])
     if not argv or argv[0] != "run":
-        die("uso: sql-sandbox.py --canary | run [--base <ref>] [--keep] [--no-tests] | explain <fichero.sql> | --cleanup")
+        return usage("sql-sandbox.py --canary | run [--base <ref>] [--keep] [--no-tests] | explain <fichero.sql> | --cleanup")
     base, keep, with_tests, i = None, False, True, 1
     while i < len(argv):
         if argv[i] == "--base" and i + 1 < len(argv):
@@ -385,7 +393,7 @@ def main(argv):
         elif argv[i] == "--no-tests":
             with_tests = False
         else:
-            die(f"argumento desconocido: {argv[i]}")
+            return usage(f"argumento desconocido: {argv[i]}")
         i += 1
     return run(base, keep, with_tests)
 

@@ -71,9 +71,9 @@ Los candidatos a duplicación o código muerto son observaciones, nunca bloqueos
 5. **Tarea 5 — Documentación**:
    - Si `approved-plan.md` declaró que el cambio altera comportamiento ya documentado, verifica que los headers y las celdas markdown afectados sigan siendo ciertos; un comentario obsoleto es **Bloqueante**. Si declaró "No", omite este chequeo.
    - Audita los `-- WHY:` y headers que aparezcan en el código auditado.
-6. **Tarea 6 — Evaluación del Gate determinista (en modo persistido)**:
+6. **Tarea 6 — Evaluación del Gate determinista (en modo persistido) y contrato con el backend (en ambos modos)**:
    Revisa `gate-report.md`. Un hallazgo nuevo del linter (`sql-lint.py`) o un fallo nuevo del sandbox (`sql-sandbox.py`) es **Bloqueante** (`IMPLEMENTACION`). Los marcados `preexistente` no bloquean, pero se informan.
-   - **Contrato con el backend** (`.agents/rules/architecture-rules.md` § 8): solo cuando el diff renombra, elimina o reordena un alias, o cambia parámetros de un objeto existente, comprueba que el plan declara los consumidores y que cada uno se actualiza. Un consumidor sin atender es **Bloqueante** con `tipo_rechazo: ARQUITECTURA`.
+   - **Contrato con el backend** (`.agents/rules/architecture-rules.md` § 8), en ambos modos (en `diseno`, sobre el script del plan): solo cuando el cambio renombra, elimina o reordena un alias, o cambia parámetros de un objeto existente, comprueba que el plan declara los consumidores y que cada uno se actualiza. Un consumidor sin atender es **Bloqueante** con `tipo_rechazo: ARQUITECTURA`.
    - **Calidad de las pruebas**: ¿llevan aserciones relevantes?, ¿alguna pasaría aunque el SQL estuviera roto?
 
 ## Reglas

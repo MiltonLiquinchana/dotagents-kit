@@ -72,7 +72,7 @@ Antes de presentar el plan para aprobación, guarda el borrador en `RUN_DIR/plan
     - Escribir `RUN_DIR/feedback.md` y volver a C2 para ajustar el plan.
   - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: ARQUITECTURA`:
     - Pausa de confirmación con el usuario antes de escalar a Ruta Completa. Antes de limpiar, consulta los `execution-report.md` del intento actual y de `history/`: restaurar los archivos con git no revierte el DDL ya ejecutado en la BD viva. Informa los objetos ejecutados y espera instrucciones del usuario antes de reiniciar. Si hay cambios previos del usuario en el notebook, muéstrale la celda rechazada y pide confirmación antes de eliminar solo esa celda; elimina notebooks nuevos con `git clean -fd <ruta>` y restaura los modificados con `git checkout -- <ruta>` solo cuando no haya cambios previos que preservar. Si confirma y no queda ninguna instrucción pendiente sobre la BD, mueve `RUN_DIR` a `history/attempt-<n>/` y escala a Ruta Completa (consume 1 reinicio).
-  - `veredicto: BLOCKED (infraestructura)` → detener e informar al usuario.
+  - `estado: bloqueado` o `fallo` de la revisión (o `BLOCKED (infraestructura)`): si la causa es de infraestructura, aplica la regla de bloqueo de `ejecutar-fase.md`; si falta un artefacto de entrada, genéralo y repite la revisión una vez; en otro caso, detener e informar al usuario.
 
 ## C3 — Persistir la corrección en notebook
 
@@ -93,11 +93,11 @@ python3 -B -E .agents/scripts/touched-objects.py --compact
 python3 -B -E .agents/scripts/sql-lint.py
 python3 -B -E .agents/scripts/sql-sandbox.py run --base HEAD
 ```
-El workflow escribe `RUN_DIR/gate-report.md`.
+El workflow escribe `RUN_DIR/gate-report.md`. Un exit 2 con `BLOCKED (infraestructura)` sigue la regla de infraestructura de `ejecutar-fase.md` y no consume iteración; con `ERROR de uso`, corrige el comando y repítelo.
 - **Según el resultado**:
   - Sin fallos nuevos → C4.
   - Con fallos o hallazgos nuevos:
-    - Escribir `RUN_DIR/feedback.md` y volver a C3 (consume 1 iteración).
+    - Escribir `RUN_DIR/feedback.md` y volver a C2 (consume 1 iteración): `sql-writer` no cambia el SQL, así que el orquestador corrige el script del plan con `feedback.md`, presenta el diff del script y espera la aprobación literal; después C2.5 y C3, donde `sql-writer` reemplaza la celda.
 
 ## C4 — Re-auditar la corrección persistida
 
@@ -109,10 +109,10 @@ El workflow escribe `RUN_DIR/gate-report.md`.
 - **Según el resultado**:
   - `veredicto: APPROVED` o `APPROVED WITH RECOMMENDATIONS` → C5.
   - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`:
-    - Escribir `RUN_DIR/feedback.md` y volver a C3 (consume 1 iteración).
+    - Escribir `RUN_DIR/feedback.md` y volver a C2 (consume 1 iteración): `sql-writer` no cambia el SQL, así que el orquestador corrige el script del plan con `feedback.md`, presenta el diff del script y espera la aprobación literal; después C2.5 y C3, donde `sql-writer` reemplaza la celda.
   - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: ARQUITECTURA`:
     - Pausa de confirmación con el usuario antes de reiniciar por Ruta Completa (Paso 1). Antes de limpiar, consulta los `execution-report.md` del intento actual y de `history/`: restaurar los archivos con git no revierte el DDL ya ejecutado en la BD viva. Informa los objetos ejecutados y espera instrucciones del usuario antes de reiniciar. Aplica las precauciones de cambios previos y notebooks nuevos descritas en la regla de limpieza de `build-database-feature.md`.
-  - `veredicto: BLOCKED (infraestructura)` → detener e informar al usuario.
+  - `estado: bloqueado` o `fallo` de la revisión (o `BLOCKED (infraestructura)`): si la causa es de infraestructura, aplica la regla de bloqueo de `ejecutar-fase.md`; si falta un artefacto de entrada, genéralo y repite la revisión una vez; en otro caso, detener e informar al usuario.
 
 ## C5 — Ejecutar en BD viva
 
@@ -137,7 +137,8 @@ El workflow escribe `RUN_DIR/gate-report.md`.
 - **Según el resultado**:
   - `estado: ok` → C6.5.
   - `estado: fallo`:
-    - Escribir `RUN_DIR/feedback.md` y volver a C3 (consume 1 iteración).
+    - Si el fallo está en la prueba (aserción o datos de prueba mal escritos), vuelve a C6 con `feedback.md`, máximo dos intentos.
+    - Si está en el objeto, escribir `RUN_DIR/feedback.md` y volver a C2 (consume 1 iteración): `sql-writer` no cambia el SQL, así que el orquestador corrige el script del plan con `feedback.md`, presenta el diff del script y espera la aprobación literal; después C2.5 y C3, donde `sql-writer` reemplaza la celda.
   - `estado: bloqueado` → detener e informar al usuario.
 
 ## C6.5 — Actualizar documentación del objeto
@@ -181,7 +182,7 @@ git status --porcelain
 git add -- <rutas explícitas>
 git commit -m "fix: <descripcion-de-la-correccion>"
 ```
-La lista de rutas es la unión de `## Archivos tocados` de todas las salidas del intento aprobado y las notas listadas en `knowledge-report.md`. Antes de añadir, compara `git status --porcelain` con esa lista; si queda cualquier archivo modificado o sin seguimiento fuera de ella, detente e informa al usuario sin añadirlo ni descartarlo. Si el commit falla, detén e informa al usuario.
+La lista de rutas es la unión de `## Archivos tocados` de todas las salidas del intento aprobado, las notas listadas en `knowledge-report.md` y los archivos que escribió el propio orquestador (por ejemplo, `docs/decisiones-stack.md`). Normalízala antes de usarla: cada notebook va con su carpeta (`<base_de_datos.carpeta_notebooks>/<notebook>.dbcnb`), todas las rutas son relativas a la raíz y se quita lo que está dentro de `RUN_DIR` o de `.agent-runs/`, que no se versiona. Antes de añadir, compara `git status --porcelain` con esa lista; si queda cualquier archivo modificado o sin seguimiento fuera de ella, detente e informa al usuario sin añadirlo ni descartarlo. Si el commit falla, detén e informa al usuario.
 
 ## C8.5 — Actualizar el grafo
 

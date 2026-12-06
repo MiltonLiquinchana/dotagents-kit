@@ -47,6 +47,11 @@ CANONICAL_BOOK = {
 }
 
 
+def usage_error(msg):
+    sys.stderr.write(f"ERROR de uso: {msg}\n")
+    sys.exit(2)
+
+
 def die(msg, code=2):
     sys.stderr.write(f"BLOCKED (infraestructura): {msg}\n" if code == 2 else f"{msg}\n")
     sys.exit(code)
@@ -167,10 +172,10 @@ def main():
     book_dir = os.path.join(root, sqlnb.NOTEBOOK_DIR)
     if (os.path.isabs(a.book) or "/" in a.book or "\\" in a.book or a.book in (".", "..")
             or not a.book.endswith(".dbcnb")):
-        die(f"--book debe ser solo el nombre de un notebook .dbcnb de la carpeta de notebooks: '{a.book}'")
+        usage_error(f"--book debe ser solo el nombre de un notebook .dbcnb de la carpeta de notebooks: '{a.book}'")
     path = os.path.join(book_dir, a.book)
     if os.path.islink(path) or not os.path.realpath(path).startswith(os.path.realpath(book_dir) + os.sep):
-        die(f"--book apunta fuera de la carpeta de notebooks: '{a.book}'")
+        usage_error(f"--book apunta fuera de la carpeta de notebooks: '{a.book}'")
     os.makedirs(book_dir, exist_ok=True)
     if a.action in ("upsert", "append", "upsert-test", "upsert-doc") and not os.path.isfile(path):
         # Notebook canónico nuevo: formato mínimo que preserva el formato DBCode

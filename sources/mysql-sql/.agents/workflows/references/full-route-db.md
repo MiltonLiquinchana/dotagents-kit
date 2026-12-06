@@ -94,7 +94,7 @@ Antes de presentar el plan para aprobación, guarda el borrador en `RUN_DIR/plan
     - Escribir `RUN_DIR/feedback.md` y volver al Paso 3 para ajustar el plan.
   - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: ARQUITECTURA`:
     - Pausa de confirmación con el usuario antes de reiniciar desde el Paso 1. Antes de limpiar, consulta los `execution-report.md` del intento actual y de `history/`: restaurar los archivos con git no revierte el DDL ya ejecutado en la BD viva. Informa los objetos ejecutados y espera instrucciones del usuario antes de reiniciar. Si hay cambios previos del usuario en el notebook, muéstrale la celda rechazada y pide confirmación antes de eliminar solo esa celda; elimina notebooks nuevos con `git clean -fd <ruta>` y restaura los modificados con `git checkout -- <ruta>` solo cuando no haya cambios previos que preservar. Si confirma y no queda ninguna instrucción pendiente sobre la BD, mueve `RUN_DIR` a `history/attempt-<n>/` y reinicia desde el Paso 1 (consume 1 reinicio).
-  - `veredicto: BLOCKED (infraestructura)` → detener e informar al usuario.
+  - `estado: bloqueado` o `fallo` de la revisión (o `BLOCKED (infraestructura)`): si la causa es de infraestructura, aplica la regla de bloqueo de `ejecutar-fase.md`; si falta un artefacto de entrada, genéralo y repite la revisión una vez; en otro caso, detener e informar al usuario.
 
 ## Paso 5a — Persistir en el notebook
 
@@ -115,12 +115,12 @@ python3 -B -E .agents/scripts/touched-objects.py --compact
 python3 -B -E .agents/scripts/sql-lint.py
 python3 -B -E .agents/scripts/sql-sandbox.py run --base HEAD
 ```
-El workflow escribe `RUN_DIR/gate-report.md` con el resultado y códigos de salida.
+El workflow escribe `RUN_DIR/gate-report.md` con el resultado y códigos de salida. Un exit 2 con `BLOCKED (infraestructura)` sigue la regla de infraestructura de `ejecutar-fase.md` y no consume iteración; con `ERROR de uso`, corrige el comando y repítelo.
 - **Según el resultado**:
   - Si linter y sandbox terminan sin errores nuevos → Paso 5b.
   - Si hay hallazgos o fallos nuevos:
     - Escribir `RUN_DIR/feedback.md` con el reporte del gate.
-    - Volver al Paso 5a (o Paso 3 si requiere cambiar el diseño). Consume 1 iteración.
+    - Volver al Paso 3 (consume 1 iteración): `sql-writer` no cambia el SQL, así que el orquestador corrige el script del plan con `feedback.md`, presenta su diff y espera la aprobación literal; después Paso 4 y Paso 5a, donde `sql-writer` reemplaza la celda. Si requiere cambiar el diseño, vuelve al Paso 2.
 
 ## Paso 5b — Ejecutar en la BD viva
 
@@ -146,7 +146,7 @@ El workflow escribe `RUN_DIR/gate-report.md` con el resultado y códigos de sali
   - `estado: ok` → Paso 7.
   - `estado: fallo`:
     - Escribir `RUN_DIR/feedback.md` con las correcciones requeridas de `test-report.md`.
-    - Volver al Paso 5a si es ajuste de script o al Paso 3 si requiere rediseño (consume 1 iteración).
+    - Si el fallo está en la prueba, vuelve al Paso 6 con `feedback.md`, máximo dos intentos. Si es ajuste de script, vuelve al Paso 3 (consume 1 iteración): el orquestador corrige el script del plan, presenta su diff y espera la aprobación literal; después Paso 4 y Paso 5a. Si requiere rediseño, vuelve al Paso 2.
   - `estado: bloqueado` → detener e informar al usuario.
 
 ## Paso 7 — Optimizar rendimiento
@@ -212,7 +212,7 @@ git status --porcelain
 git add -- <rutas explícitas>
 git commit -m "feat: <descripcion-de-la-feature>"
 ```
-La lista de rutas es la unión de `## Archivos tocados` de todas las salidas del intento aprobado y las notas listadas en `knowledge-report.md`. Antes de añadir, compara `git status --porcelain` con esa lista; si queda cualquier archivo modificado o sin seguimiento fuera de ella, detente e informa al usuario sin añadirlo ni descartarlo. Si el commit falla, detén e informa al usuario.
+La lista de rutas es la unión de `## Archivos tocados` de todas las salidas del intento aprobado, las notas listadas en `knowledge-report.md` y los archivos que escribió el propio orquestador (por ejemplo, `docs/decisiones-stack.md`). Normalízala antes de usarla: cada notebook va con su carpeta (`<base_de_datos.carpeta_notebooks>/<notebook>.dbcnb`), todas las rutas son relativas a la raíz y se quita lo que está dentro de `RUN_DIR` o de `.agent-runs/`, que no se versiona. Antes de añadir, compara `git status --porcelain` con esa lista; si queda cualquier archivo modificado o sin seguimiento fuera de ella, detente e informa al usuario sin añadirlo ni descartarlo. Si el commit falla, detén e informa al usuario.
 
 ## Paso 10.5 — Actualizar el grafo (solo si herramientas.codebase_memory es true)
 

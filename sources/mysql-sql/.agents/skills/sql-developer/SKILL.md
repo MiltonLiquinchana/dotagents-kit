@@ -66,7 +66,7 @@ NUNCA usar `transaction_<conexión>` para DDL. MySQL no permite transacciones so
 
 ## Reglas
 
-Antes de escribir código o SQL, aplica las comprobaciones del gate en `.agents/rules/sql-quality-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
+Antes de escribir SQL, aplica las comprobaciones del gate en `.agents/rules/sql-quality-gate.md`.
 
 - **Marcadores de parámetros**: los marcadores `<clave>` (p. ej. `<base_de_datos.nombre>`) se resuelven con `.agents/stack.yaml` (los scripts los leen vía `stack.py`; los humanos, con `python3 -B -E .agents/scripts/stack.py get <clave>`).
 

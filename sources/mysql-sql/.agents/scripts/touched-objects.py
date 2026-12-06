@@ -53,6 +53,9 @@ def _meta(o):
 
 
 def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        sys.stdout.write(__doc__ or "")
+        return 0
     base_ref, compact = "HEAD", False
     i = 0
     while i < len(argv):
@@ -63,7 +66,7 @@ def main(argv):
             compact = True
             i += 1
         else:
-            sys.stderr.write(f"BLOCKED (infraestructura): argumento desconocido: {argv[i]}\n")
+            sys.stderr.write(f"ERROR de uso: argumento desconocido: {argv[i]} (consulta --help)\n")
             return 2
     root = sqlnb.repo_root()
     os.chdir(root)

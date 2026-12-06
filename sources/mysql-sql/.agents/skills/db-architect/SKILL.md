@@ -21,6 +21,8 @@ Trabaja solo con estos archivos y con el código del proyecto. No asumas context
 Si falta un artefacto obligatorio, no trabajes: escribe la salida con `estado: bloqueado` y la causa.
 Si `context.md` contiene `enfoques_descartados`, no repropongas esos enfoques sin justificar por qué las condiciones cambiaron.
 
+**Modo `version`** (si la invocación lo indica, en un cambio de versión): consulta el índice solo con `python3 -B -E .agents/scripts/db-index.py --sin-datos-prueba` y nunca abras ni copies el notebook `notebooks.datos_prueba` ni sus alias. Tu salida incluye la tabla objeto/ruta/celda/construcción afectada/cambio mínimo/cita para cada objeto que el cambio de versión afecta.
+
 ## MCP Tools disponibles (solo lectura)
 
 ```text
@@ -57,7 +59,7 @@ NUNCA usar `execute_<conexión>` ni `transaction_<conexión>` en esta skill. Sol
 
 ## Reglas
 
-Antes de escribir código o SQL, aplica las comprobaciones del gate en `.agents/rules/sql-quality-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
+Antes de escribir SQL, aplica las comprobaciones del gate en `.agents/rules/sql-quality-gate.md`.
 
 - **Marcadores de parámetros**: los marcadores `<clave>` (p. ej. `<base_de_datos.nombre>`) se resuelven con `.agents/stack.yaml` (los scripts los leen vía `stack.py`; los humanos, con `python3 -B -E .agents/scripts/stack.py get <clave>`).
 

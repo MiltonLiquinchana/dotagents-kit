@@ -29,7 +29,7 @@ Antes de ejecutar cambios en la BD viva, se aplica un gate mecánico y reproduci
 ## Formato de prueba con aserciones
 
 Las pruebas en el sandbox se estructuran con directivas sobre la sentencia SQL:
-- `-- @test <descripción>`
+- `-- @test: <id>` (primera línea; identifica la celda para `nb-edit.py upsert-test`)
 - `-- @expect-rows N`
 - `-- @expect-rows-min N`
 - `-- @expect-columns a,b,c`

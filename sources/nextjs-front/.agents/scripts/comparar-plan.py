@@ -6,8 +6,9 @@ Uso:
 
 Cómo funciona:
 - Del plan extrae las rutas listadas como viñetas (listas con `-`, `*` o `n.`) bajo
-  encabezados que mencionen archivos u objetos ("Archivos a crear o modificar",
-  "Archivos afectados", "Objetos de BD involucrados", ...).
+  encabezados que mencionen archivos ("Archivos a crear o modificar",
+  "Archivos afectados", ...). Una sección de objetos de base de datos ("Objetos de BD
+  involucrados") nombra objetos, no rutas, y no se compara.
 - Una viñeta normal declara una ruta (primera pareja de comillas invertidas).
   En `origen` → `destino` o `origen` -> `destino`, la última pareja es el destino:
   el origen debe desaparecer del árbol y figurar como R a ese destino o D.
@@ -70,7 +71,7 @@ def operaciones_del_plan(texto, ignoradas=None):
                 continue
             enc = titulo.lower()
             seccion = ('permitida' if "prueba" in enc or "regenera" in enc else 'obligatoria'
-                       if any(p in enc for p in ("archivo", "objeto", "afectados")) else None)
+                       if "archivo" in enc else None)
             nivel = profundidad
             if seccion == 'obligatoria':
                 encabezados.append(titulo)
@@ -176,8 +177,8 @@ def main():
             for titulo in encabezados:
                 print(f"FALLO: la sección `{titulo}` no tiene viñetas con una ruta entre tildes")
         else:
-            print("FALLO: no hay sección de archivos u objetos en el plan")
-            print("encabezados buscables: los que mencionen 'archivo', 'objeto' o 'afectados'.")
+            print("FALLO: no hay sección de archivos en el plan")
+            print("encabezados buscables: los que mencionen 'archivo'.")
         return 2
 
     fuera = sorted(r for r in rutas_plan | rutas_pruebas

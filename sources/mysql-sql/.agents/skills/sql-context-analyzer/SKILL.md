@@ -17,6 +17,8 @@ Recibes `OUT_DIR` (carpeta donde escribes tu salida) y las rutas de estos archiv
 | `feedback.md` | no | Correcciones pedidas sobre un intento anterior tuyo. Si existe, corrige solo lo que indica. |
 
 Trabaja solo con estos archivos y con el código del proyecto. No asumas contexto fuera de ellos.
+
+**Modo `version`** (si la invocación lo indica, en un cambio de versión): consulta el índice solo con `python3 -B -E .agents/scripts/db-index.py --sin-datos-prueba` y nunca abras ni copies el notebook `notebooks.datos_prueba` ni sus alias. Limita el contexto a los objetos y construcciones que el cambio de versión puede afectar.
 Si falta un artefacto obligatorio, no trabajes: escribe la salida con `estado: bloqueado` y la causa.
 Si `tgrep` no está disponible, termina con `estado: bloqueado` y la causa.
 
@@ -95,7 +97,7 @@ Los tools se generan dinámicamente por conexión, siempre con una conexión del
 - Aplica `.agents/rules/architecture-rules.md`, `.agents/rules/project.md`, `.agents/rules/codebase-memory.md`, `.agents/rules/tgrep.md` y `.agents/rules/knowledge-base.md`.
 - Solo lectura: NUNCA ejecutar DDL ni DML (`execute_<conexión>` ni `transaction_<conexión>`).
 - No asumir esquemas sin verificar con los tools MCP.
-- La conexión se elige con el mapa `conexiones` de `.agents/stack.yaml`: una entrada → esa; dos o más → pregunta; ninguna (`{}`) → sin ejecución en la base real. Nunca uses una conexión que no esté en el mapa, aunque el servidor MCP la exponga.
+- Usa la `conexión` que recibes como entrada (una clave del mapa `conexiones` de `.agents/stack.yaml`). Si no la recibes: con una sola entrada usa esa; con varias, devuelve `estado: bloqueado` pidiendo la conexión; con ninguna (`{}`), trabaja sin consultar la base real. Nunca uses una conexión que no esté en el mapa, aunque el servidor MCP la exponga.
 - `knowledge-base/` nunca se consulta vía Codebase Memory; siempre vía `tgrep`.
 - No reindexes (`python3 -I -B .agents/scripts/codebase-memory.py --indexar`) desde aquí.
 
@@ -118,7 +120,7 @@ enfoques_descartados: []
 ### Motor y versión
 - Motor: MySQL (versión detectada: ej. 8.0.36)
 - BD: (`base_de_datos.nombre` de `.agents/stack.yaml`)
-- DB ID en config.json: (ej. mysql1)
+- Conexión: (clave de `conexiones` usada, ej. desarrollo)
 
 ### Tablas relevantes para la feature
 | Tabla | Columnas clave | FKs | Índices existentes |

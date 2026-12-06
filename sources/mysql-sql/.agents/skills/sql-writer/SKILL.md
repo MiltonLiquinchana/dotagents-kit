@@ -31,27 +31,14 @@ Si falta `review.md` o su veredicto no es `APPROVED` ni `APPROVED WITH RECOMMEND
    - El script corresponde al plan aprobado (o, si recibes SQL materializado, sus objetos son los que enumera el plan).
    - Si contiene `DROP` o `TRUNCATE`, fueron aprobados explícitamente en el plan y la revisión.
 2. **Tarea 2 — Identificar el notebook destino**:
-   Determinar en qué `.dbcnb` corresponde agregar el script según su naturaleza:
-   - DDL de tablas → `Script de creacion de la base de datos.dbcnb`
-   - Procedimientos almacenados → `Procedimientos Almacenados.dbcnb`
-   - Funciones → `Funciones.dbcnb`
-   - Vistas → `Vistas.dbcnb`
-   - Triggers → `Triggers.dbcnb`
-   - Eventos → `Eventos.dbcnb`
-   - Datos de prueba (tablas principales) → `Datos de prueba para las tablas principales.dbcnb`
-   - Pruebas de SPs → `Book de pruebas de procedimientos almacenados.dbcnb`
-   - Pruebas de funciones → `Book de pruebas de funciones.dbcnb`
-   - Pruebas de vistas → `Book de pruebas de vistas.dbcnb`
-   - Pruebas de triggers → `Book de pruebas de triggers.dbcnb`
-   - Pruebas de eventos → `Book de pruebas de eventos.dbcnb`
-   Si el notebook canónico no existe, se crea automáticamente con el nombre exacto de la tabla de `.agents/rules/project.md`.
+   Determinar en qué `.dbcnb` corresponde agregar el script según su naturaleza, con el mapa `notebooks` de `.agents/stack.yaml` (`python3 -B -E .agents/scripts/stack.py get notebooks.<tipo>`): `tablas`, `procedimientos`, `funciones`, `vistas`, `triggers`, `eventos`, `datos_prueba` y `pruebas_<tipo>`. Están en la carpeta `<base_de_datos.carpeta_notebooks>`. `nb-edit.py upsert` sin `--book` lo resuelve solo. Si el notebook canónico no existe, se crea con ese nombre.
 3. **Tarea 3 — Agregar o reemplazar la celda**:
    Los `.dbcnb` son YAML de DBCode (`cells:` con `kind`, `languageId`, `value`, `metadata`). Para escribir una celda usa `nb-edit.py` en lugar de editar el fichero a mano:
    ```bash
    # Objeto nuevo o reemplazo en su sitio:
    python3 .agents/scripts/nb-edit.py upsert --book "<notebook canónico>.dbcnb" --sql-file <celda.sql> --markdown "<título>"
-   # Prueba o dato de prueba:
-   python3 .agents/scripts/nb-edit.py append --book "Book de pruebas de procedimientos almacenados.dbcnb" --sql-file <prueba.sql> --markdown "<título>"
+   # Dato de prueba aprobado (las pruebas con aserciones las persiste solo la fase de pruebas, con upsert-test):
+   python3 .agents/scripts/nb-edit.py append --book "<notebook de datos de prueba>.dbcnb" --sql-file <datos.sql> --markdown "<título>"
    python3 .agents/scripts/nb-edit.py show --book "<notebook>.dbcnb" --object <nombre>
    ```
    - La celda del script va en un fichero temporal fuera del repo (`mktemp -d`; borra solo el tuyo).
@@ -62,7 +49,7 @@ Si falta `review.md` o su veredicto no es `APPROVED` ni `APPROVED WITH RECOMMEND
 
 ## Reglas
 
-Antes de escribir código o SQL, aplica las comprobaciones del gate en `.agents/rules/sql-quality-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
+Antes de escribir SQL, aplica las comprobaciones del gate en `.agents/rules/sql-quality-gate.md`.
 
 - Aplica `.agents/rules/architecture-rules.md`, `.agents/rules/sql-quality-gate.md` y `.agents/rules/project.md`.
 - No realizar chequeos de calidad, rendimiento ni idempotencia; están fuera de tu alcance.
