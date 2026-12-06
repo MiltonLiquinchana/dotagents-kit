@@ -116,7 +116,7 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa y continúa a C5.
 - **Salida esperada**: `RUN_DIR/review.md`
 - **Condición**: siempre
 - **Según el resultado**:
-  - `veredicto: APPROVED` o `APPROVED WITH RECOMMENDATIONS` → antes de avanzar, ejecuta `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`; si falla, repite la revisión sin consumir iteración. Si pasa, C7.
+  - `veredicto: APPROVED` o `APPROVED WITH RECOMMENDATIONS` → antes de avanzar, ejecuta `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`; si falla, repite la revisión una vez sin consumir iteración (si vuelve a fallar, detente e informa). Si pasa, C7.
   - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`:
     - Identificar las capas que deben corregirse según `feedback.md`; si no está claro, reintentar ambas. Antes de cada re-invocación, mover solo el artefacto activo de esa capa a `history/code-changes.<capa>.<n>.md`.
     - Escribir `RUN_DIR/feedback.md` con los hallazgos de `review.md`.

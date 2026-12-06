@@ -16,6 +16,7 @@ Recibes `OUT_DIR` (carpeta donde escribes tu salida) y las rutas de estos archiv
 | `approved-plan.md` | sí | Plan aprobado con el texto literal de la aprobación y el script completo. |
 | `technical-design.md` | no | Diseño técnico aprobado con el plan. |
 | `review.md` | sí | Auditoría con veredicto `APPROVED` o `APPROVED WITH RECOMMENDATIONS`. |
+| SQL materializado (carpeta `sql/` que genera la instalación de plantillas) | no | Si existe, es el script a persistir (el plan aprobado lo enumera, pero no lo contiene); persiste cada archivo sin cambiarlo. |
 | `feedback.md` | no | Si trae el identificador de celda del intento anterior, reemplaza esa celda. |
 
 Trabaja solo con estos archivos y con el código del proyecto. No asumas contexto fuera de ellos.
@@ -27,7 +28,7 @@ Si falta `review.md` o su veredicto no es `APPROVED` ni `APPROVED WITH RECOMMEND
 1. **Tarea 1 — Verificación previa de aprobación**:
    Confirmar que el script a persistir cumple:
    - `review.md` contiene `APPROVED` o `APPROVED WITH RECOMMENDATIONS`.
-   - El script corresponde al plan aprobado.
+   - El script corresponde al plan aprobado (o, si recibes SQL materializado, sus objetos son los que enumera el plan).
    - Si contiene `DROP` o `TRUNCATE`, fueron aprobados explícitamente en el plan y la revisión.
 2. **Tarea 2 — Identificar el notebook destino**:
    Determinar en qué `.dbcnb` corresponde agregar el script según su naturaleza:

@@ -14,12 +14,14 @@ Recibes `OUT_DIR` (carpeta donde escribes tu salida) y las rutas de estos archiv
 | Artefacto / Parámetro | Obligatorio | Contenido |
 |---|---|---|
 | `approved-plan.md` | sí | Plan aprobado con el texto literal de la aprobación y diseño de pruebas. |
-| `execution-report.md` | sí | Confirmación de ejecución en BD viva con los objetos creados/modificados. |
-| `conexión` | sí | Conexión permitida: clave del mapa `conexiones` de `.agents/stack.yaml`; con una sola se usa esa, con varias la indica el usuario. |
+| `execution-report.md` | sí, salvo en modo `sandbox` | Confirmación de ejecución en BD viva con los objetos creados/modificados. |
+| `conexión` | sí, salvo en modo `sandbox` | Conexión permitida: clave del mapa `conexiones` de `.agents/stack.yaml`; con una sola se usa esa, con varias la indica el usuario. |
 | `feedback.md` | no | Correcciones pedidas sobre un intento anterior tuyo. Si existe, corrige solo lo que indica. |
 
 Trabaja solo con estos archivos y con el código del proyecto. No asumas contexto fuera de ellos.
 Si falta un artefacto obligatorio o `conexión`, no trabajes: escribe la salida con `estado: bloqueado` y la causa.
+
+**Modo `sandbox`**: si la invocación lo indica (`modo: sandbox`), no hay BD viva ni `conexión`: haz solo la Tarea 5 (pruebas con aserciones en el sandbox) y no uses el MCP.
 
 ## MCP Tools disponibles
 
@@ -68,7 +70,7 @@ Las transacciones solo aplican a DML. Para datos sintéticos se puede usar `ROLL
    Directivas: `@test`, `@expect-rows N`, `@expect-rows-min N`, `@expect-columns a,b,c`, `@expect-error <SQLSTATE> <fragmento>`.
    - Persiste cada prueba con:
      ```bash
-     python3 .agents/scripts/nb-edit.py append --book "<libro de pruebas del tipo>.dbcnb" --sql-file <prueba.sql> --markdown "<título>"
+     python3 .agents/scripts/nb-edit.py upsert-test --book "<libro de pruebas del tipo>.dbcnb" --id <id> --sql-file <prueba.sql>
      ```
    - Ejecuta `python3 -B -E .agents/scripts/sql-sandbox.py run --base HEAD`. Un fallo que ya existía en `HEAD` sale marcado `preexistente`; un fallo nuevo es del cambio actual.
    - Demuestra que tus pruebas detectan algo: indica qué cambio del objeto las haría fallar (columna de más, orden de columnas, alias en otra capitalización, `ORDER BY` distinto). El sandbox no comprueba el orden de las filas, solo el texto del `ORDER BY` en la definición (consulta `information_schema.ROUTINES`).

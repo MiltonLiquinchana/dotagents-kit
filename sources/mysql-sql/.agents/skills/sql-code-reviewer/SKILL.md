@@ -16,9 +16,11 @@ Recibes `OUT_DIR` (carpeta donde escribes tu salida) y las rutas de estos archiv
 | `approved-plan.md` | sí | ambos | Plan aprobado con el texto literal de la aprobación y diseño técnico. |
 | `persist-report.md` | modo `persistido` | persistido | Celda y notebook donde se persistió el script. |
 | `gate-report.md` | modo `persistido` | persistido | Salida de scripts deterministas (`touched-objects.py`, `sql-lint.py`, `sql-sandbox.py`). |
+| SQL materializado (carpeta `sql/` que genera la instalación de plantillas) | no | diseno | Si existe, es el SQL que se revisa en lugar del script del plan. |
+| `test-report.md` | no | persistido | Resultado de las pruebas en el sandbox; revísalo junto al gate. |
 | `feedback.md` | no | ambos | Correcciones pedidas sobre un intento anterior tuyo. Si existe, corrige solo lo que indica. |
 
-**Modo**: si recibes `persist-report.md` y `gate-report.md` → modo `persistido`. Si solo recibes `approved-plan.md` → modo `diseno`.
+**Modo**: si recibes `persist-report.md` y `gate-report.md` → modo `persistido`. Si no recibes ninguno de los dos → modo `diseno`.
 
 Trabaja solo con estos archivos y con el código del proyecto. No asumas contexto fuera de ellos.
 Si falta un artefacto obligatorio para el modo activo, no trabajes: escribe la salida con `estado: bloqueado` y la causa.

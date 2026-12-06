@@ -25,4 +25,4 @@ Los estados son PENDIENTE=1, INVITADO_A_CLERK=2, ACTIVO=3 e INACTIVO=4. Las semi
 
 ## Salida
 
-`OUT_DIR/profiles-report.md` con frontmatter `artefacto: profiles-report.md`, `skill: profile-installer`, `estado: ok|fallo|bloqueado`, archivos materializados, nombres finales, comandos y salidas literales. Un error o marcador pendiente es fallo; no declares ejecutadas pruebas que no corriste.
+`OUT_DIR/profiles-report.md` con frontmatter `artefacto: profiles-report.md`, `skill: profile-installer`, `estado: ok|fallo|bloqueado`, `entradas_leidas` y `fecha`, archivos materializados, nombres finales, comandos y salidas literales. Un error o marcador pendiente es fallo; no declares ejecutadas pruebas que no corriste.

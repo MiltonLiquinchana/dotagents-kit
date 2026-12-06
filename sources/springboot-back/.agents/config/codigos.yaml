@@ -5,7 +5,7 @@ workflows:
   incorporate-service: {"grupo": "E", "resuelve": ["STACK_CODIGO", "DEVOPS_ESTADO", "DEVOPS_VALORES", "EJECUCION", "PLAN_ARCHIVOS"], "alcance": "servicios_del_plan"}
   change-version: {"grupo": "V", "resuelve": ["VERSIONES", "DOCUMENTACION"], "alcance": "versiones_cambiadas"}
 # si integraciones.autenticacion=clerk
-  add-authentication: {"grupo": "E", "resuelve": ["STACK_CODIGO", "DEVOPS_ESTADO", "DEVOPS_VALORES", "AUTENTICACION"], "alcance": "servicios_del_plan"}
+  add-authentication: {"grupo": "E", "resuelve": ["STACK_CODIGO", "AUTENTICACION"], "alcance": "servicios_del_plan"}
 # fin
 # si integraciones.gestion_usuarios=organizaciones|aplicacion
   add-user-management: {"grupo": "E", "resuelve": ["STACK_CODIGO", "DEVOPS_ESTADO", "DEVOPS_VALORES", "GESTION_USUARIOS"], "alcance": "servicios_del_plan"}

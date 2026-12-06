@@ -32,7 +32,7 @@ Para un servicio nuevo o uno existente identificado en un plan con modo propuest
 
 ## Salida
 
-`OUT_DIR/profiles-report.md` con frontmatter artefacto, skill: profile-installer, estado: ok|fallo|bloqueado; archivos, marcadores resueltos, diferencias de dependencias y comandos/salidas literales. Marcador pendiente es fallo. No ejecuta Gradle sin permiso; no llama a Clerk real durante las pruebas.
+`OUT_DIR/profiles-report.md` con frontmatter artefacto, skill: profile-installer, estado: ok|fallo|bloqueado, entradas_leidas y fecha; archivos, marcadores resueltos, diferencias de dependencias y comandos/salidas literales. Marcador pendiente es fallo. No ejecuta Gradle sin permiso; no llama a Clerk real durante las pruebas.
 <!-- si devops.infraestructura=jenkins-kubernetes -->
 ## Propuestas por entorno
 

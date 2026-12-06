@@ -240,9 +240,9 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa en el output y avanza al Paso 
 - **Condición**: siempre
 - **Según el resultado**:
 <!-- si devops.infraestructura=jenkins-kubernetes -->
-  - `veredicto: APPROVED` o `APPROVED WITH RECOMMENDATIONS` → antes de avanzar, ejecuta `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`; si falla, repite la revisión sin consumir iteración. Si pasa y el diff toca `build.gradle` (versión o nombre), `application*.yaml` (puerto, context-path o variables de base), un `Dockerfile` o `devops/`, Paso 5; si no, Paso 6.
+  - `veredicto: APPROVED` o `APPROVED WITH RECOMMENDATIONS` → antes de avanzar, ejecuta `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`; si falla, repite la revisión una vez sin consumir iteración (si vuelve a fallar, detente e informa). Si pasa y el diff toca `build.gradle` (versión o nombre), `application*.yaml` (puerto, context-path o variables de base), un `Dockerfile` o `devops/`, Paso 5; si no, Paso 6.
 <!-- si devops.infraestructura=ninguna -->
-  - `veredicto: APPROVED` o `APPROVED WITH RECOMMENDATIONS` → antes de avanzar, ejecuta `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`; si falla, repite la revisión sin consumir iteración. Si pasa, Paso 6; registra en el manifest "DevOps: omitido, sin infraestructura declarada".
+  - `veredicto: APPROVED` o `APPROVED WITH RECOMMENDATIONS` → antes de avanzar, ejecuta `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`; si falla, repite la revisión una vez sin consumir iteración (si vuelve a fallar, detente e informa). Si pasa, Paso 6; registra en el manifest "DevOps: omitido, sin infraestructura declarada".
 <!-- fin -->
   - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`:
     - Mover `code-changes.md` a `history/code-changes.<n>.md`.

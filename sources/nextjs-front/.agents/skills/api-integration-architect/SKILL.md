@@ -16,6 +16,7 @@ Recibes `OUT_DIR` (carpeta donde escribes tu salida) y las rutas de estos archiv
 | `request.md` | modo `contratos` | Solicitud del usuario, literal. |
 | `context.md` | modo `contratos` | Contexto técnico del proyecto, incluyendo `enfoques_descartados`. |
 | `approved-plan.md` | modo `implementacion` | Plan aprobado con el campo `aprobacion` literal del usuario. |
+| `contrato-back.md` | no | Contrato de API que entregó el back (modo `contratos`). Si existe, sus rutas, campos y alias mandan sobre cualquier nombre recomendado. |
 | `data-contracts.md` | no | Contratos aprobados con el plan (modo `implementacion`). |
 | `component-architecture.md` | no | Arquitectura de componentes aprobada con el plan (modo `implementacion`). |
 | `ux-spec.md` | no | Especificación UX aprobada con el plan (modo `implementacion`). |
