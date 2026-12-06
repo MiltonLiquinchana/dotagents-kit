@@ -199,7 +199,9 @@ class Pruebas:
             r = self.cli('m-sin-navegador-'+stack, 'validar', stack, {}, esperado=1)
             cat = self.cats[stack]
             esperadas = set(cat.rutas({}, potenciales=True))
-            obtenidas = {s.split(': ', 1)[0].removeprefix('PENDIENTE ') for s in r.stdout.splitlines()}
+            lineas = r.stdout.splitlines()
+            assert lineas[-1].startswith('SOBRE esperado: ') and json.loads(lineas[-1].split(': ', 1)[1])['valores'] == {}
+            obtenidas = {s.split(': ', 1)[0].removeprefix('PENDIENTE ') for s in lineas[:-1]}
             assert obtenidas == esperadas
         print('Validar (a–m): todas las salidas y motivos esperados, en una línea por clave', flush=True)
 

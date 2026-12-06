@@ -3,7 +3,7 @@
 // security-scan.mjs - Complemento determinista del gate de SonarQube (frontend).
 //
 // Por qué existe: ni ESLint (reglas core) ni analyze_code_snippet detectan secretos
-// hardcodeados (ver .agents/skills/code-reviewer/references/sonarqube-gate.md, "Hueco comprobado"). Tampoco marcan
+// hardcodeados (ver .agents/rules/sonarqube-gate.md, "Hueco comprobado"). Tampoco marcan
 // toda inyección de HTML en el cliente. Este escáner cubre ese hueco con una heurística
 // léxica sobre los .ts/.tsx tocados.
 //
@@ -77,7 +77,12 @@ function findings(content) {
   return out;
 }
 
-const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+let root;
+try {
+  root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+} catch (e) {
+  die(`git rev-parse falló: ${String(e.stderr || e.message).trim()}`);
+}
 process.chdir(root);
 
 const touched = spawnSync('bash', ['.agents/scripts/touched-files.sh'], { encoding: 'utf8' });

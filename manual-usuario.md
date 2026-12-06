@@ -212,7 +212,7 @@ Sigue este orden:
    | `.agent-runs/` | carpetas de ejecución de cada tarea | todos |
    | `logs/` | logs de herramientas | todos |
    | `knowledge-base/.tgrep/` | índice de búsqueda de las notas | todos |
-   | `.agents/.cache/` | caché del gate de Sonar | back y front |
+   | `.agents/.cache/` | caché de scripts, documentación y gate | todos |
    | `devops/*/account/` | Secrets de Kubernetes | back con Jenkins/Kubernetes |
    | `__pycache__/` | caché de Python | SQL |
    | `!.env.example` | versionar la plantilla de variables cuando se ignora `.env*` | front |

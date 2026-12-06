@@ -53,7 +53,7 @@ Si `context.md` contiene `enfoques_descartados`, no repropongas esos enfoques si
 
 ## Reglas
 
-Antes de escribir código, aplica las comprobaciones del gate en `references/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
+Antes de escribir código, aplica las comprobaciones del gate en `.agents/rules/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
 
 - Aplica `.agents/rules/architecture-rules.md` y `.agents/rules/project.md`.
 - Prioriza composición sobre herencia.

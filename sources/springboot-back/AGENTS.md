@@ -33,6 +33,7 @@ workflow pida releerlos. Los marcadores `<clave>` que aparezcan en skills, regla
 | `.agents/rules/project.md` | Descripción de este proyecto: qué es, decisiones propias, integraciones y archivos sensibles y protegidos |
 | `.agents/rules/architecture-rules.md` | Reglas de Spring Boot, Java, microservicios, proyecciones JPA y persistencia |
 | `.agents/rules/performance-budget.md` | Métricas y reglas de rendimiento de endpoints y consultas backend |
+| `.agents/rules/sonarqube-gate.md` | Reglas del gate de SonarQube y del análisis estático local |
 | `.agents/rules/codebase-memory.md` | Guía de uso y reglas del grafo de conocimiento de código |
 | `.agents/rules/knowledge-base.md` | Estructura, trazabilidad y convención de rutas de notas en `knowledge-base/` |
 | `.agents/rules/tgrep.md` | Búsqueda y consulta de historial de decisiones y correcciones con tgrep |

@@ -11,7 +11,7 @@ description: Añade perfiles mínimos, invitaciones y webhooks verificados al es
 En instalación completa: `OUT_DIR`, plan aprobado y contrato de base con nombres físicos y procedimientos. Si no hay contrato, exige que el plan apruebe explícitamente los nombres recomendados y ese supuesto. No lee otro proyecto. Solo propone los archivos enumerados en el plan en OUT_DIR/propuesta y code-changes.md; no modifica código de producción.
 
 <!-- si devops.infraestructura=jenkins-kubernetes -->
-En modo `propuesta-devops`, recibe OUT_DIR y el plan aprobado de un servicio existente identificado por entorno; no requiere contrato de instalación de lógica. Prepara únicamente `secret-clerk.template.yaml` y `env-clerk.template.yaml` en OUT_DIR/propuesta y profiles-report.md, sin código, dependencias, controladores ni fragmentos application-clerk. Usa los nombres de variables aprobados; todos los campos de base y Clerk quedan vacíos. Omite la implementación completa que sigue y pasa solo a las propuestas DevOps por entorno.
+En modo `propuesta-devops`, recibe OUT_DIR y el plan aprobado de un servicio existente identificado por entorno; no requiere contrato de instalación de lógica. Prepara únicamente, por cada entorno desplegable, la plantilla de Secret y el fragmento env de Clerk en OUT_DIR/propuesta/<carpeta>/ (como indica «Propuestas por entorno») y profiles-report.md, sin código, dependencias, controladores ni fragmentos application-clerk. Usa los nombres de variables aprobados; todos los campos de base y Clerk quedan vacíos. Omite la implementación completa que sigue y pasa solo a las propuestas DevOps por entorno.
 <!-- fin -->
 
 ## Implementación

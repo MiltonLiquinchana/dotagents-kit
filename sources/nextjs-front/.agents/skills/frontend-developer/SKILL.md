@@ -45,7 +45,7 @@ Si falta un artefacto obligatorio, no trabajes: escribe la salida con `estado: b
 
 ## Reglas
 
-Antes de escribir código, aplica las comprobaciones del gate en `references/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
+Antes de escribir código, aplica las comprobaciones del gate en `.agents/rules/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
 
 - Aplica `.agents/rules/architecture-rules.md`, `.agents/rules/performance-budget.md` y `.agents/rules/project.md`.
 - **Documentación en tu salida**: incluye en tu `code-changes.md` el JSDoc con `// WHY:` / `// NOTE:` de todo el código nuevo o modificado con API pública, y la actualización del README de la feature con guía de uso y ejemplos.

@@ -61,7 +61,7 @@ Si falta un artefacto obligatorio, no trabajes: escribe la salida con `estado: b
 
 ## Reglas
 
-Antes de escribir código, aplica las comprobaciones del gate en `references/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
+Antes de escribir código, aplica las comprobaciones del gate en `.agents/rules/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
 
 - Aplica `.agents/rules/architecture-rules.md` y `.agents/rules/project.md`.
 - Consulta el grafo (`codebase-memory-mcp cli search_graph --project "<proyecto>" --name-pattern ".*<símbolo>.*"`) antes de proponer nuevas integraciones.

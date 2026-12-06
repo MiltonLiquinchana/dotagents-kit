@@ -1,4 +1,4 @@
-// Canario del Paso 0 (ver .agents/skills/code-reviewer/references/sonarqube-gate.md). NO es código del proyecto.
+// Canario del Paso 0 (ver .agents/rules/sonarqube-gate.md). NO es código del proyecto.
 // Sin 'package' a propósito: el análisis de un fichero suelto no tiene ruta y Sonar
 // reportaría java:S1598 (artefacto). Se espera que aparezca java:S2077 (SQL dinámico).
 // Debe vivir fuera de <servicio>/src/: touched-files.sh y el CI no lo analizan.

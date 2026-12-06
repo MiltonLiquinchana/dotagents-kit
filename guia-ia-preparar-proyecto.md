@@ -54,7 +54,7 @@ Los archivos del formulario van fuera del proyecto y no se versionan con él.
 - ejecutes `actualizar.py` fuera del paso 7, ni con otras opciones que las de ese paso.
   En el paso 4, `formulario.py` carga sus funciones para leer las plantillas y evaluar sus
   condiciones; no ejecuta su `main` ni genera archivos del proyecto;
-- instales nada, uses la red ni ejecutes comandos de base de datos, `kubectl`, Docker o Gradle;
+- instales nada (salvo el MCP de Sonar en 7.6, si lo autorizó en 4.6), uses la red ni ejecutes comandos de base de datos, `kubectl`, Docker o Gradle;
 - escribas un valor de credencial. De las credenciales solo se escriben nombres de variables o
   IDs, nunca sus valores. Si el usuario te pega un valor, no lo copies a ningún sitio y
   recuérdale que, si es real, lo rote.
@@ -269,8 +269,8 @@ Estas preguntas no necesitan ficha de clave. Punto de partida y elección de sta
 1. Crea `<TMP>` con `mktemp -d`, fuera de `<PROYECTO>`.
 2. Escribe `<TMP>/detectado.json` con el contrato de `herramientas/formulario.py`: por clave,
    valor tipado, `archivo:línea` y diferencias cuando existan; en contexto, solo los hechos del
-   paso 3 y las decisiones previas. No atribuyas una línea inventada a un nombre obtenido con
-   `find`. No guardes credenciales ni información de otros proyectos.
+   paso 3 y las decisiones previas. Lo obtenido por nombre con `find` lleva origen `ruta (nombre)`;
+   nunca una línea inventada. No guardes credenciales ni información de otros proyectos.
 3. Ejecuta:
 
    `python3 -I -B <KIT>/herramientas/formulario.py generar --sources <SOURCES> --detectado <TMP>/detectado.json --salida <TMP>/formulario.html`
@@ -441,8 +441,8 @@ bucle solo con salida 0.
 Si no hay navegador o el usuario prefiere el chat, escribe exactamente `{}` en respuestas.json
 y ejecuta validar. Este modo no comprueba huella y enumera todas las preguntables potenciales.
 Muestra una vez el glosario antes de la primera pregunta y sigue el mismo bucle 4.4: empieza
-por las controladoras, incorpora la huella actual al guardar la primera respuesta y revalida
-para preguntar solo las activas. No rellenes el resto con valores de plantilla.
+por las controladoras, guarda la primera respuesta dentro del sobre de la línea `SOBRE esperado`
+(con la huella actual) que imprime ese validar, y revalida para preguntar solo las activas. No rellenes el resto con valores de plantilla.
 
 ### 4.6 — Comprobaciones interactivas después del formulario
 
@@ -610,7 +610,7 @@ su estado sin escribir, como se indica en esos puntos.
 
    Si devuelve `BLOCKED`, corrige `stack.yaml`, repite 7.1–7.2, pide otro «sí» y ejecuta el comando de 7.3.
    Esta repetición pertenece a la generación iniciada por la guía; valida de nuevo y repite hasta que pase.
-6. Solo en back y front, si el usuario autorizó la instalación del MCP de Sonar en el paso 4, ítem 12,
+6. Solo en back y front, si el usuario autorizó la instalación del MCP de Sonar en el paso 4.6,
    ejecútala una vez después de `validate`:
 
    ```bash
@@ -645,7 +645,7 @@ El reporte final se basa solo en salidas mostradas, citando el comando de cada a
 - de `cd "<PROYECTO>" && git status --short`: qué falta confirmar o ignorar, por ejemplo `logs/` sin ignorar.
 No escribas «no existe X» sin un comando mostrado que lo respalde. Ante ausencia o conexión fallida
 inesperada, comprueba la ruta exacta con `ls -la <ruta>`, solo dentro de `<PROYECTO>` o `<KIT>`, nunca sobre `account/`, `.env*`, secretos ni kubeconfig; sospecha del aislamiento de la herramienta y pide
-repetir el comando fuera de él antes de pedir que arranque un servicio. No uses la red durante esta guía.
+repetir el comando fuera de él antes de pedir que arranque un servicio. No uses la red durante esta guía, salvo el instalador autorizado del paso 7.6.
 
 El reporte incluye siempre la siguiente lista en este orden, indicando qué condiciones se cumplen y
 por qué. Antes de los prompts, explica en ese mismo reporte cómo lanzar los workflows: abre una

@@ -1,3 +1,7 @@
+---
+trigger: model_decision
+description: Reglas del gate de SonarQube y del análisis estático local: qué bloquea, cómo se calcula y cómo se informa.
+---
 # Static Analysis Gate (Frontend)
 
 > [!NOTE]
@@ -47,7 +51,7 @@ scope y lenguaje). Si el script termina con código 2, el veredicto es `BLOCKED 
 
 ### Capa 1 — ESLint (determinista, costo 0 tokens)
 
-Ejecuta `.agents/scripts/lint-touched.sh`. Solo bloquean errores en **líneas nuevas o modificadas**
+Ejecuta `bash .agents/scripts/lint-touched.sh` (código 2 = BLOCKED (infraestructura)). Solo bloquean errores en **líneas nuevas o modificadas**
 del diff (evita heredar los problemas preexistentes). Reglas activas en
 `eslint.agent.config.mjs` (solo core ESLint, sin dependencias nuevas): `no-eval`,
 `no-implied-eval`, `no-new-func`, `no-debugger`, `complexity ≤ 10`. `eslint-config-next` ya

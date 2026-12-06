@@ -75,7 +75,7 @@ La propuesta copia y adapta los templates desde:
 
 Después de sembrar, lee `api_error.campo_mensaje` y `api_error.campo_codigo` con `node .agents/scripts/stack.mjs get <clave>`. Sustituye los marcadores `<api_error.campo_mensaje>` y `<api_error.campo_codigo>` como expresiones TypeScript: serializa cada texto con `JSON.stringify` y usa el literal `null` cuando el lector devuelva una línea vacía para el código. No añadas comillas manualmente ni un campo alternativo. Con código `null`, el extractor no lee ningún código del cuerpo.
 
-Comprueba con `rg -n '<api_error\.[^>]+>' utils/ controllers/ repository/` las carpetas existentes (omite solo las que todavía no existan). Exit 0 significa marcadores pendientes → `estado: fallo`; exit 1 significa ninguno → OK; exit ≥2 → detener e informar con la salida literal.
+Comprueba con `grep -rnE '<api_error\.[^>]+>' utils/ controllers/ repository/` las carpetas existentes (omite solo las que todavía no existan). Exit 0 significa marcadores pendientes → `estado: fallo`; exit 1 significa ninguno → OK; exit ≥2 → detener e informar con la salida literal.
 
 Comprueba con `git check-ignore --no-index .env.example` que el archivo de ejemplo no está ignorado; si lo está, añade la excepción `!.env.example` después de la regla que lo ignora y repite la comprobación. No leas valores de `.env.local`.
 

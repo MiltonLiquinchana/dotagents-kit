@@ -34,6 +34,7 @@ workflow pida releerlos. Los marcadores `<clave>` que aparezcan en skills, regla
 | `.agents/rules/project.md` | Descripción de este proyecto: qué es, decisiones propias, integraciones y archivos sensibles y protegidos |
 | `.agents/rules/architecture-rules.md` | Reglas de Clean Architecture, TypeScript, calidad y aislamiento de re-renders |
 | `.agents/rules/performance-budget.md` | Presupuesto y métricas de rendimiento frontend (LCP, TBT, bundle) |
+| `.agents/rules/sonarqube-gate.md` | Reglas del gate de SonarQube y del análisis estático local |
 | `.agents/rules/agent-browser.md` | Verificación de la app local en el navegador, aislamiento, evidencia y criterios de resultado |
 | `.agents/rules/codebase-memory.md` | Guía de uso y reglas del grafo de conocimiento de código |
 | `.agents/rules/knowledge-base.md` | Estructura, trazabilidad y mantenimiento de notas en `knowledge-base/` |

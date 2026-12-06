@@ -36,7 +36,7 @@ Si el patrón de `approved-plan.md` es Capas Estrictas, escribe `estado: ok` con
 
 ## Reglas
 
-Antes de escribir código, aplica las comprobaciones del gate en `references/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
+Antes de escribir código, aplica las comprobaciones del gate en `.agents/rules/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
 
 - Aplica `.agents/rules/architecture-rules.md` y `.agents/rules/project.md`.
 - El patrón de `approved-plan.md` es vinculante. No lo redefinas ni contradigas.

@@ -285,8 +285,8 @@ class Catalogo:
             if not {'valor', 'origen'} <= set(entry) or set(entry) - {'valor', 'origen', 'diferencias'} or not isinstance(entry.get('diferencias', []), list):
                 raise ErrorFormulario('detectado.json: cada clave necesita valor, origen y diferencias opcionales')
             for item in [entry] + entry.get('diferencias', []):
-                if not isinstance(item, dict) or 'valor' not in item or not isinstance(item.get('origen'), str) or not re.fullmatch(r'.+:[1-9][0-9]*', item['origen']):
-                    raise ErrorFormulario('detectado.json: origen debe ser archivo:línea')
+                if not isinstance(item, dict) or 'valor' not in item or not isinstance(item.get('origen'), str) or not re.fullmatch(r'.+:[1-9][0-9]*|.+ \(nombre\)', item['origen']):
+                    raise ErrorFormulario('detectado.json: origen debe ser archivo:línea, o «ruta (nombre)» si se detectó por el nombre')
                 if parece_secreto(item['valor']):
                     raise ErrorFormulario('detectado.json: usa nombres o IDs, nunca secretos')
         old = d['contexto'].get('claves_heredadas', [])
@@ -528,8 +528,8 @@ class Catalogo:
                 'visibleSi': self.campos[key]['visibleSi']})
         return {'version': 1, 'stack': self.stack, 'huella': fingerprint, 'contexto': self.deteccion['contexto'],
             'glosario': self.glosario, 'secciones': secciones, 'mapas': mapas,
-            'avisos': [{'id': r['id'], 'texto': r.get('texto_usuario', r['texto']), 'cuando': cond(),
-                'origenRegla': r['id']} for r in REGLAS_GUIA[self.stack]]}
+            'avisos': [{'id': r['id'], 'texto': r['texto_usuario'], 'cuando': r.get('cuando_usuario', cond()),
+                'origenRegla': r['id']} for r in REGLAS_GUIA[self.stack] if 'texto_usuario' in r]}
 
 
 def formato(cat, key, value):
@@ -752,6 +752,8 @@ def main(argv=None):
         if args.orden == 'validar' and respuestas == {}:
             codigo, resultado = validar(cat, {}, vacias=True)
             print('\n'.join(resultado))
+            _, app_vacio = compilado()
+            print('SOBRE esperado: ' + json.dumps({'version': 1, 'huella': huella(cat.sources, args.detectado, app_vacio), 'valores': {}}))
             return codigo
         html, app = compilado()
         fingerprint = huella(cat.sources, args.detectado, app)
@@ -850,7 +852,7 @@ COMUNES = [{'id': 'C01',
   'claves': ['herramientas.codebase_memory'],
   'texto': '`herramientas.codebase_memory`: booleano; `true` requiere confirmación posterior de CLI '
            'instalada. Aviso índice local por clon/worktree; sin CLI ofrecer `false` o el comando literal de '
-           '477–478, sin ejecutarlo.'},
+           'instalación de la guía, sin ejecutarlo.'},
  {'id': 'C12',
   'lineas_guia': '451–452',
   'cita_guia': '- Si una respuesta libre distinta de proyecto.nombre',
@@ -1105,7 +1107,7 @@ SQL = [{'id': 'S01',
  {'id': 'S05',
   'lineas_guia': '330–332',
   'cita_guia': 'Gestión de usuarios distingue ninguna (sin módulo)',
-  'claves': ['integraciones.autenticacion'],
+  'claves': ['integraciones.gestion_usuarios'],
   'texto': '`gestion_usuarios`: los tres modelos, recomendación de conservar el existente o ninguna si no '
            'existe; avisos de Clerk e integración base → back → front. No aplicar BF02 ni exigir '
            '`integraciones.autenticacion`, que SQL no tiene.'}]
@@ -1133,6 +1135,13 @@ _datos_regla(BACK, 'B14', mapa='devops.entornos', campo='imagen', construir='con
     promover='promover', max_construir=1, exige={'desplegar': True})
 _datos_regla(FRONT, 'F01', conservar=['frontend.framework'])
 _datos_regla(SQL, 'S01', conservar=['base_de_datos.motor'])
+_datos_regla(BACK_FRONT, 'BF03', texto_usuario='Gestión de usuarios: `ninguna` no instala módulo; `organizaciones` usa las organizaciones de Clerk; `aplicacion` gestiona perfiles con invitación desde la aplicación. Con gestión activa, Clerk debe permitir registro solo por invitación, no hay roles (cualquier usuario con sesión administra) y el orden de instalación es base → back → front.')
+_datos_regla(BACK_FRONT, 'BF04', texto_usuario='Sin gestión de usuarios puedes activarla más adelante: cambia `stack.yaml`, regenera y usa `add-user-management` en orden base → back → front.', cuando_usuario=cond(term('integraciones.gestion_usuarios', 'ninguna')))
+_datos_regla(BACK_FRONT, 'BF05', texto_usuario='Sin autenticación puedes activar Clerk más adelante: regenera y usa `add-authentication`. Si el gateway ya tiene seguridad, solo se informa; no se sustituye.', cuando_usuario=cond(term('integraciones.autenticacion', 'ninguna')))
+_datos_regla(BACK_FRONT, 'BF07', texto_usuario='SonarQube: el gate local necesita Java 21 o superior en el PATH y el servidor MCP de Sonar. La IA te pedirá permiso antes de instalarlo y solo comprobará que existen las variables, sin leer sus valores.')
+_datos_regla(BACK, 'B18', texto_usuario='JDK del contenedor: la IA propone la carpeta bajo `/opt/` que se deduce del nombre del archivo de `jdk_url` y te la confirma; si no se deduce, te pregunta. No descarga nada.')
+_datos_regla(BACK, 'B19', texto_usuario='Credencial de la BD de pruebas: el ID de una credencial «Username with password» de Jenkins, o `null`. Marca «Treat username as secret»; las variables se llaman `DB_HOST_<PERFIL>`, `DB_PORT_<PERFIL>` y `DB_NAME_<PERFIL>`.')
+_datos_regla(FRONT, 'F03', texto_usuario='Navegador del agente: elige `true` solo si quieres que la IA compruebe páginas en un navegador y tienes su CLI preparada; si no, `false`. No se instala nada.')
 _datos_regla(SQL, 'S05', texto_usuario='Conserva el modelo de gestión de usuarios existente; si aún no hay uno, se recomienda ninguna. Con gestión activa, Clerk debe permitir registro solo por invitación. Mantén el contrato en el orden base → back → front.')
 
 if __name__ == '__main__':

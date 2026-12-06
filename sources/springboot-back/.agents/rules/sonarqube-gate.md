@@ -1,3 +1,7 @@
+---
+trigger: model_decision
+description: Reglas del gate de SonarQube y del análisis estático local: qué bloquea, cómo se calcula y cómo se informa.
+---
 # SonarQube Compliance (Backend)
 
 - **Instancia**: lee la versión viva de SonarQube de `GET /api/system/status` (no requiere autenticación). Si la instancia cambia de versión o de modo, la caché de análisis base se invalida sola (su clave incluye la versión) y debes repetir la calibración antes de confiar en el gate: ejecuta el canario y revisa la lista de exclusión de este archivo.

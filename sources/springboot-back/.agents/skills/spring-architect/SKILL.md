@@ -50,7 +50,7 @@ Si `context.md` contiene `enfoques_descartados`, no repropongas esos enfoques si
 
 ## Reglas
 
-Antes de escribir código, aplica las comprobaciones del gate en `references/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
+Antes de escribir código, aplica las comprobaciones del gate en `.agents/rules/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
 
 - Aplica `.agents/rules/architecture-rules.md` y `.agents/rules/project.md`.
 - **Dependencias que exigen las reglas activas**: de las reglas activas de `.agents/rules/architecture-rules.md` extrae las dependencias externas que el código necesita para cumplirlas (por ejemplo, una regla que obliga a anotaciones de una librería implica que el servicio la declara). Compara cada una contra los `build.gradle` de los servicios afectados: si falta alguna, inclúyela en la sección "Dependencias nuevas completas" para que el usuario la apruebe con el plan. No las des por instaladas aunque las reglas las nombren.

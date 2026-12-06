@@ -58,7 +58,7 @@ Si `context.md` contiene `enfoques_descartados`, no repropongas esos enfoques si
 
 ## Reglas
 
-Antes de escribir código, aplica las comprobaciones del gate en `references/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
+Antes de escribir código, aplica las comprobaciones del gate en `.agents/rules/sonarqube-gate.md`, incluidas complejidad máxima 10 por función cuando aplique, imports no usados y todas las reglas de SonarQube citadas allí. No dupliques sus reglas.
 
 - Aplica `.agents/rules/architecture-rules.md` (árbol canónico de capas en § 1) y `.agents/rules/project.md`.
 - **Sin excepciones**: NUNCA generes una clase sin su interfaz correspondiente (`<nomenclatura.controlador_interfaz>`, `<nomenclatura.servicio_interfaz>`, `<nomenclatura.repositorio_interfaz>`).

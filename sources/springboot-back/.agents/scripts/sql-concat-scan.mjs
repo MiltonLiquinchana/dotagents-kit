@@ -6,7 +6,7 @@
 // detecta SQL dinámico (java:S2077) sobre tipos del JDK como java.sql.Statement. No
 // lo detecta sobre EntityManager.createNativeQuery/createQuery ni JdbcTemplate, que
 // son los tipos de librería que usaría este proyecto (comprobado, ver
-// .agents/skills/code-reviewer/references/sonarqube-gate.md). Este escáner cubre ese hueco con una heurística
+// .agents/rules/sonarqube-gate.md). Este escáner cubre ese hueco con una heurística
 // léxica: una cadena con forma de SQL construida por concatenación o formato.
 //
 // Qué hace: para cada .java tocado (lista de touched-files.sh) compara el contenido

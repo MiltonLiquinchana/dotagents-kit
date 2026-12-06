@@ -2,7 +2,7 @@
 // ==============================================================================
 // sonar-diff-gate.mjs - Gate diferencial de SonarQube (frontend), ejecutable.
 //
-// Implementa el algoritmo de .agents/skills/code-reviewer/references/sonarqube-gate.md ("Capa 2") para que el
+// Implementa el algoritmo de .agents/rules/sonarqube-gate.md ("Capa 2") para que el
 // revisor no tenga que hacer a mano las llamadas A y B de cada fichero:
 //   - lee la lista de touched-files.sh,
 //   - arranca el servidor MCP de SonarQube como subproceso (stdio) y llama a su herramienta
