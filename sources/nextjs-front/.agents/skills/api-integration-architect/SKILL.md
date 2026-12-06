@@ -123,6 +123,8 @@ Fuentes de la comprobación, en este orden, sin duplicar lo que ya consultaste: 
 
 Escribe **un único archivo** en `OUT_DIR`:
 
+Si la invocación indica un nombre exacto (`code-changes.<sufijo>.md`), usa ese nombre en lugar de `code-changes.md`, con el mismo frontmatter; así no se pisan dos propuestas del mismo RUN.
+
 - Modo `contratos` → `OUT_DIR/data-contracts.md`
 <!-- si frontend.llamadas_api=navegador -->
 - Modo `implementacion` → `OUT_DIR/code-changes.md` (solo capas `domains/`, `repository/`, `services/`, `controllers/`)
@@ -165,5 +167,5 @@ Los assets `assets/templates/gestion-usuarios/` implementan el contrato mínimo 
 
 ## Integración de autenticación existente
 
-Con un plan aprobado de incorporación de autenticación, propone solo los archivos enumerados, usando los assets de tu ámbito. Preserva layout, providers, proxy y cliente existentes mediante cambios mínimos. Configuración de autenticación incompatible devuelve bloqueado, sin reemplazo automático. La salida code-changes puede recibir un nombre exacto de invocación para conservar propuestas paralelas, con su frontmatter habitual. No escribe producción ni lee o edita .env*. No instala paquetes. No modifica contratos de errores ni crea gestión de usuarios no aprobada.
+Con un plan aprobado de incorporación de autenticación, propone solo los archivos enumerados, usando los assets de tu ámbito. Preserva layout, providers, proxy y cliente existentes mediante cambios mínimos. Configuración de autenticación incompatible devuelve bloqueado, sin reemplazo automático. No escribe producción ni lee o edita .env*. No instala paquetes. No modifica contratos de errores ni crea gestión de usuarios no aprobada.
 <!-- fin -->

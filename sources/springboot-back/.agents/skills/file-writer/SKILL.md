@@ -14,13 +14,13 @@ Recibes `OUT_DIR` (carpeta donde escribes tu salida) y las rutas de estos archiv
 | Artefacto | Obligatorio | Contenido |
 |---|---|---|
 | `approved-plan.md` | sí | Plan aprobado con el campo `aprobacion` con el texto literal del usuario. |
-| `code-changes.md` | sí | Código propuesto: ruta + contenido completo por archivo. |
+| `code-changes*.md` | sí | Uno o varios archivos de código propuesto (`code-changes.md` o el nombre exacto que indique la invocación, como `code-changes.auth.md`), con ruta + contenido completo por archivo. |
 | `exposure-code.md` | no | Esqueleto de exposición. Si existe, inclúyelo en la escritura. |
 | `feedback.md` | no | Correcciones pedidas sobre un intento anterior tuyo. Si existe, corrige solo lo que indica. |
 
 Trabaja solo con estos archivos y con el código del proyecto. No asumas contexto fuera de ellos.
 Si falta `approved-plan.md` o si el campo `aprobacion` no contiene el texto literal del usuario, **no escribas ningún archivo**: escribe la salida con `estado: bloqueado` y la causa. No reconstruyas la aprobación a partir de contexto implícito.
-Si falta `code-changes.md`, escribe la salida con `estado: bloqueado` y la causa.
+Si no hay ningún `code-changes*.md`, escribe la salida con `estado: bloqueado` y la causa.
 
 ## Tareas
 
@@ -38,7 +38,7 @@ Si falta `code-changes.md`, escribe la salida con `estado: bloqueado` y la causa
 
 - Aplica `.agents/rules/architecture-rules.md` y `.agents/rules/project.md`.
 - No hagas chequeos de estilo manuales: el único SonarQube que ejecutas es el gate de la Tarea 5; evaluar y corregir sus avisos no es cosa tuya.
-- Escribe exactamente lo que trae `code-changes.md` (y `exposure-code.md` si existe): si la compilación falla, devuelve `fallo` con el error literal y **no edites nada más**; no corrijas ni reescribas código por tu cuenta. El saneamiento de caché de la Tarea 4 no es una edición de código.
+- Escribe exactamente lo que traen los `code-changes*.md` recibidos (y `exposure-code.md` si existe): si la compilación falla, devuelve `fallo` con el error literal y **no edites nada más**; no corrijas ni reescribas código por tu cuenta. El saneamiento de caché de la Tarea 4 no es una edición de código.
 - No sobreescribas `application.yml`, `build.gradle` ni archivos de configuración críticos sin confirmación explícita en `approved-plan.md` o en una enmienda aprobada del plan.
 - No persistas una migración de esquema destructiva (DROP, ALTER que trunque datos, rename sin migración) a menos que el plan aprobado la incluya explícitamente con la confirmación del usuario.
 - No hagas `git commit`. El working tree queda listo sin commitear.
