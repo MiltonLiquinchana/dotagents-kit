@@ -17,7 +17,7 @@ Pregunta si se usa tabla de organizaciones nueva o existente; para existente pid
 
 Antes de aprobar cualquier plan, sigue `.agents/workflows/references/decisiones-stack.md`; consulta clases, remedios y códigos que resuelve este workflow en `.agents/config/codigos.yaml`.
 
-Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
+Cualquier orden que escriba (cargas, `nb-edit.py`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
 
 Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
 

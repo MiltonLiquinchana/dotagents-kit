@@ -174,7 +174,7 @@ Antes de aprobar cualquier plan, sigue `.agents/workflows/references/decisiones-
 
 En la entrada especial, antes del plan, ejecuta `python3 -I -B .agents/scripts/registro-stack.py comprobar` sin preflight completo; conserva la entrada documental estricta existente y no exijas commit de la importación para diseñar.
 
-Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
+Cualquier orden que escriba (cargas, `npm install`/`pnpm install`/`yarn install`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.
 
 Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
 

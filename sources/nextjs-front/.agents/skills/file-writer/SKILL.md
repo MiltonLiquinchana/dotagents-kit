@@ -23,8 +23,10 @@ Si no hay ningún `code-changes*.md`, escribe la salida con `estado: bloqueado` 
 
 ## Tareas
 
-1. **Tarea 1 — Gestión de Dependencias (si aplica)**: Si `approved-plan.md` declara nuevas dependencias en `package.json`:
-   - La instalación con el gestor de `frontend.gestor_paquetes` (`npm install`, `pnpm install` o `yarn install`) se ejecuta **antes** de escribir el código y antes de `tsc`, para que los módulos estén disponibles.
+1. **Tarea 1 — Gestión de Dependencias (si aplica)**: Se aplica si `approved-plan.md` declara dependencias nuevas o cambia versiones en `package.json`.
+   - **Si el plan lista `package.json` en su sección de archivos**, el orden es: primero se escribe `package.json` (Tarea 2), después se ejecuta la orden del plan que regenera el lock **sin argumentos de paquete** (`npm install`, `pnpm install` o `yarn install`, según `frontend.gestor_paquetes`), después el resto de archivos y `tsc`/build.
+   - **Si el plan declara dependencias nuevas sin listar `package.json`** (solo menciona la dependencia en el plan), se mantiene la instalación actual antes de escribir el código: la instalación con el gestor de `frontend.gestor_paquetes` (`npm install`, `pnpm install` o `yarn install`) se ejecuta **antes** de escribir el código y antes de `tsc`, para que los módulos estén disponibles.
+   - Un conflicto de dependencias (por ejemplo `ERESOLVE`) → `estado: bloqueado` nombrando la dependencia; red o entorno → `estado: bloqueado` con la causa `BLOCKED (infraestructura)`.
    - *Nota de residuo*: Si la feature sufriera un reinicio posterior, `git clean` revierte `package.json` y el lockfile, pero no desinstala automáticamente los paquetes de `node_modules`.
 
 2. **Tarea 2 — Escritura y eliminación**: Guarda o elimina archivos exclusivamente en las siguientes rutas permitidas:
@@ -37,6 +39,7 @@ Si no hay ningún `code-changes*.md`, escribe la salida con `estado: bloqueado` 
    - `lib/`
    - `hooks/`
    - `__tests__/`
+   - En la raíz, solo `package.json`, `next.config.ts`, `tsconfig.json` y `tailwind.config.ts`, cada uno **solo si `approved-plan.md` lo lista**. Nunca `.env*`, `.npmrc` ni lockfiles (el lock no se escribe a mano).
    No commitees a git.
 
 3. **Tarea 3 — Atomicidad**: Escribe cada archivo completo. Si alguno falla por error de I/O, detén el lote. Reporta qué archivos se escribieron y cuáles fallaron.
@@ -59,7 +62,7 @@ Si no hay ningún `code-changes*.md`, escribe la salida con `estado: bloqueado` 
 - Aplica `.agents/rules/architecture-rules.md` y `.agents/rules/project.md`.
 - No hagas chequeos de estilo manuales: el único SonarQube que ejecutas es el gate de la Tarea 6; evaluar y corregir sus avisos no es cosa tuya.
 - Escribe exactamente lo que traen los `code-changes*.md`: si `tsc --noEmit` o el build fallan, devuelve `fallo` con el error literal y **no edites nada más**; no corrijas ni reescribas código por tu cuenta.
-- No sobreescribas `next.config.ts`, `package.json`, `tailwind.config.ts`, `.env` ni `tsconfig.json` sin confirmación explícita del usuario en `approved-plan.md` o en una enmienda aprobada del plan.
+- No sobreescribas `next.config.ts`, `package.json`, `tailwind.config.ts` ni `tsconfig.json` sin que `approved-plan.md` (o una enmienda aprobada) los liste. Nunca escribas `.env*`, `.npmrc` ni lockfiles.
 - No hagas `git commit`. El working tree queda listo sin commitear.
 - Crea carpetas solo dentro de las rutas permitidas enumeradas en la Tarea 2.
 

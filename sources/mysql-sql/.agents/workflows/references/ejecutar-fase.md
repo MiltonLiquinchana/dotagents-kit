@@ -55,10 +55,7 @@ configuración de la herramienta y no se elige en cada llamada, usa el heredado 
 
 **Barreras (precedencia, de mayor a menor).**
 
-1. Profundo si la fase va a leer o editar configuración o credenciales: `application*`, `.env*`, `devops/`, cuentas
-   o Secrets, archivos de build o de dependencias. El orquestador lo sabe por el paso del workflow o por la lista de
-   archivos del plan aprobado. Ejecutar el build o los tests sin leer ni editar esos archivos no activa la barrera.
-   Si no puede saberlo sin abrir nada, profundo.
+1. Profundo si la fase va a leer o editar configuración o credenciales: `.env*`, la conexión y los perfiles de `.agents/stack.yaml`, cuentas o Secrets, archivos de build o de dependencias. El orquestador lo sabe por el paso del workflow o por la lista de archivos del plan aprobado. Ejecutar el build o los tests sin leer ni editar esos archivos no activa la barrera. Si no puede saberlo sin abrir nada, profundo.
 2. Profundo para toda fase que diseña, planifica o revisa.
 3. Ante la duda, el nivel superior.
 

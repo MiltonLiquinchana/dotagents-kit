@@ -117,7 +117,7 @@ Retira la antigua clave del MCP de documentación del stack del proyecto y añad
 
 Antes de aprobar cualquier plan, sigue `.agents/workflows/references/decisiones-stack.md`; consulta clases, remedios y códigos que resuelve este workflow en `.agents/config/codigos.yaml`.
 
-Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente. El lote `cargar-lote` que lanza el usuario es una sola orden y no se considera un bucle ni un script por lotes del agente. Por lo demás, la prohibición sigue igual.
+Cualquier orden que escriba (cargas, `nb-edit.py`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente. El lote `cargar-lote` que lanza el usuario es una sola orden y no se considera un bucle ni un script por lotes del agente. Por lo demás, la prohibición sigue igual.
 
 Antes de pedir aprobación, escribe el plan completo en `RUN_DIR/plan-propuesto.md`; si este workflow no define RUN_DIR, usa `.agent-runs/<fecha>-<workflow>/plan-propuesto.md`.
 
