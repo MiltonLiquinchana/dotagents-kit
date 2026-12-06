@@ -27,13 +27,12 @@ Una viñeta por ruta, sin subencabezados ni tablas dentro de la sección.
 - `ruta/desde/la/raíz/del/repo.ext` — crear | modificar | borrar: motivo
 - `origen.ext` → `destino.ext` — renombrar: motivo
 - `git rm --cached` de `ruta.ext` — retirar del índice conservando en disco: motivo
-(incluye aquí también las pruebas nuevas o modificadas; así las escriben `backend-developer`/`file-writer` y `comparar-plan.py` las exige)
 
 ## Pruebas a crear o modificar
 - `ruta/de/la/prueba.ext` — escenario que cubre
 ```
 
-La documentación (README) va en la primera sección: la escribe `file-writer`. Las pruebas nuevas o modificadas se listan en ambas secciones.
+La documentación (README) va en la primera sección: la escribe `file-writer`. Las pruebas nuevas o modificadas van solo en «## Pruebas a crear o modificar»: las escribe únicamente la fase de pruebas (`qa-engineer`), en `src/test/**`.
 
 Antes de presentar el plan para aprobación, guarda el borrador en `RUN_DIR/plan-propuesto.md` y ejecuta `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/plan-propuesto.md --solo-plan`. Con exit 2, completa la sección y repite la comprobación antes de presentarlo; con otro error, detente e informa con la salida literal. Si da `AVISO: viñeta ignorada`, corrige esa viñeta. Repite esta validación tras cualquier ajuste del plan antes de volver a pedir aprobación.
 
@@ -123,11 +122,10 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa y continúa a C5.
 - **Salida esperada**: `RUN_DIR/test-report.md`
 - **Condición**: solo si la corrección toca `Service`, `Repository` u otra lógica de negocio, o si el plan crea o modifica archivos bajo `<servicio>/src/test/`
 - **Según el resultado**:
-  - `estado: ok` → C6.
+  - `estado: ok` → como las pruebas nuevas ya están en el árbol, repetir `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/approved-plan.md` y regenerar `RUN_DIR/diff.patch` antes de C6.
   - `estado: fallo`:
-    - Mover `code-changes.md` a `history/code-changes.<n>.md`.
-    - Escribir `RUN_DIR/feedback.md` con las correcciones requeridas de `test-report.md`.
-    - Volver a C3 (consume 1 iteración del ciclo de corrección).
+    - Si el fallo está en la prueba (stub, aserción o datos mal escritos), volver a C5 con `feedback.md`; solo `qa-engineer` escribe en `src/test/**`. Máximo dos intentos; no consume iteración del ciclo.
+    - Si está en el código, anotar las correcciones de `test-report.md` en `RUN_DIR/feedback.md`, repetir comparación y `diff.patch` como en `ok`, y seguir a C6 (comprobaciones completas).
   - `estado: bloqueado` → detener e informar al usuario.
 
 ## C6 — Revisión de calidad y Static Analysis Gate
@@ -143,12 +141,12 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa y continúa a C5.
 <!-- si devops.infraestructura=ninguna -->
   - `veredicto: APPROVED` o `APPROVED WITH RECOMMENDATIONS` → antes de avanzar, ejecuta `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`; si falla, repite la revisión una vez sin consumir iteración (si vuelve a fallar, detente e informa). Si pasa, C7; registra en el manifest "DevOps: omitido, sin infraestructura declarada".
 <!-- fin -->
-  - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`:
+  - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`, o cualquier veredicto con fallos anotados en `RUN_DIR/feedback.md` en C5:
     - Mover `code-changes.md` a `history/code-changes.<n>.md`.
-    - Escribir `RUN_DIR/feedback.md` con los hallazgos de `review.md`.
-    - Volver a C3 (consume 1 iteración del ciclo de corrección).
+    - Añadir a `RUN_DIR/feedback.md` los hallazgos de `review.md`: un único feedback con todo lo pendiente.
+    - Volver a C3 una sola vez (consume 1 iteración del ciclo de corrección).
   - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: ARQUITECTURA`:
-    - Pausa de confirmación con el usuario antes de escalar a Ruta Completa. Si el usuario confirma: ejecutar limpieza git con las rutas de `## Archivos tocados`, mover `RUN_DIR` a `history/attempt-<n>/`, ejecutar `python3 -I -B .agents/scripts/codebase-memory.py --indexar` e iniciar Ruta Completa desde el Paso 1a (consume 1 reinicio).
+    - Pausa de confirmación con el usuario antes de escalar a Ruta Completa. Si el usuario confirma: ejecutar limpieza git con las rutas de `## Archivos tocados`, mover los archivos de `RUN_DIR` (salvo `request.md` y `manifest.md`) a `history/attempt-<n>/`; si `herramientas.codebase_memory` es `true`, ejecutar `python3 -I -B .agents/scripts/codebase-memory.py --indexar` e iniciar Ruta Completa desde el Paso 1a (consume 1 reinicio).
   - `veredicto: BLOCKED (infraestructura)` → detener e informar al usuario sin consumir iteraciones.
 
 <!-- si devops.infraestructura=jenkins-kubernetes -->
@@ -186,7 +184,7 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa y continúa a C5.
 - **Condición**: siempre
 - **Según el resultado**:
   - `estado: ok` → C8.5.
-  - `estado: fallo` | `bloqueado` → bloquear el commit; invocar inmediatamente `knowledge-writer` para autocorregir el frontmatter de las notas con `estado_vinculacion: pendiente` y repetir la verificación hasta obtener `estado: ok`.
+  - `estado: fallo` | `bloqueado` → bloquear el commit; invocar una vez `knowledge-writer` en `modo: escribir`, con `approved-plan.md`, `diff.patch` y `feedback.md` (las notas con `estado_vinculacion: pendiente` y su causa), para que corrija su frontmatter; después repetir la verificación una sola vez. Si vuelve a fallar, detener e informar al usuario con las notas pendientes.
 
 ## C8.5 — Prueba en vivo
 

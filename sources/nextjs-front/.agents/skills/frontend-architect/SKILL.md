@@ -15,7 +15,9 @@ Recibes `OUT_DIR` (carpeta donde escribes tu salida) y las rutas de estos archiv
 |---|---|---|
 | `context.md` | sí | Contexto técnico del proyecto, incluyendo `enfoques_descartados`. |
 | `data-contracts.md` | sí | Contratos de `domains/` ya definidos. Son vinculantes: referéncialos, no los redefinas. |
+| `version-destino.md` | no | En un cambio de versión: paquetes y versiones de destino que confirmó el usuario. Son vinculantes; no los cambies ni los adivines. |
 | `ux-spec.md` | no | Especificación visual. Si existe, intégrala en la arquitectura técnica. |
+| `approved-plan.md`, `component-architecture.md` vigente y `write-report.md` | no | Solo en una enmienda del plan aprobado: diseña el cambio acotado que pide `feedback.md` sobre el diseño vigente y el plan aprobado, sin rediseñar lo que no cambia. |
 | `feedback.md` | no | Correcciones pedidas sobre un intento anterior tuyo. Si existe, corrige solo lo que indica. |
 
 Trabaja solo con estos archivos y con el código del proyecto. No asumas contexto fuera de ellos.

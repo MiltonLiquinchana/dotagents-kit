@@ -69,6 +69,7 @@ Antes de presentar el plan para aprobación, guarda el borrador en `RUN_DIR/plan
   - el plan anterior pasa a `history/approved-plan.<n>.md` y, con él, los artefactos de diseño congelados que cambien;
   - se añade una fila al manifest con `enmienda <n>`;
   - la enmienda no consume iteraciones de corrección. Tope: 2 enmiendas por feature; con la tercera, se para y se propone reiniciar desde el diseño.
+  - al aprobarse, los `code-changes*.md`, `write-report.md` y la salida de la fase bloqueada del intento pasan a `history/<nombre>.enmienda-<n>.md`; la ruta se reanuda en el Paso 4 (auditoría del script del plan enmendado) y el Paso 5a con el plan nuevo y `feedback.md` con la causa, y repite después todas las comprobaciones.
 - **Si el usuario indica cambios**: para cambios de redacción/formato, ajusta el Plan directamente; para cambios técnicos, reinvoca `sql-context-analyzer` si cambia el contexto y luego `db-architect` con `RUN_DIR/feedback.md`. Aplica condiciones, vuelve a presentar el Plan actualizado y espera confirmación explícita en cada vuelta. Estos ajustes no consumen iteraciones y no tienen tope automático.
 - **Si el usuario aprueba**: forma `RUN_DIR/approved-plan.md` con el bloque de aprobación vigente (texto literal del usuario y fecha), seguido del cuerpo de `RUN_DIR/plan-propuesto.md` sin cambios; manifest.md registra el seguimiento y no sustituye al campo de aprobación.
   El bloque de aprobación conserva la forma requerida por los consumidores; para una operación destructiva, el texto literal debe nombrarla. Después del bloque se copia el cuerpo del plan sin cambios:
@@ -202,7 +203,7 @@ El workflow escribe `RUN_DIR/gate-report.md` con el resultado y códigos de sali
 - **Condición**: siempre
 - **Según el resultado**:
   - `estado: ok` → Paso 10.
-  - `estado: fallo` | `bloqueado` → bloquear el commit; invocar inmediatamente `knowledge-writer` para autocorregir el frontmatter de las notas con `estado_vinculacion: pendiente` y repetir la verificación hasta obtener `estado: ok`.
+  - `estado: fallo` | `bloqueado` → bloquear el commit; invocar una vez `knowledge-writer` en `modo: escribir`, con `approved-plan.md`, `diff.patch` y `feedback.md` (las notas con `estado_vinculacion: pendiente` y su causa), para que corrija su frontmatter; después repetir la verificación una sola vez. Si vuelve a fallar, detener e informar al usuario con las notas pendientes.
 
 ## Paso 10 — Confirmar cambios atómicamente en Git
 

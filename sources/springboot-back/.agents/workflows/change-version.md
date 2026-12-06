@@ -57,11 +57,7 @@ Una orden de lote con `--todos` o `--servicios` es una sola orden. La prohibici�
      `gradle.properties` (lo escribe `escribir-jdk-ruta`). `code-changes.md` lo escribe solo `backend-developer`; el
      orquestador no lo genera. Un `estado: bloqueado` sigue la regla de bloqueo del punto 1 del «Orden de evaluación»
      del paso 8; un `fallo` detiene e informa.
-   - `file-writer` recibe `approved-plan.md`, `code-changes.md` y, si existe, `feedback.md`, y cambia únicamente los
-     builds y artefactos aprobados. No cambia versiones ajenas ni resuelve conflictos por su cuenta. Un `fallo`
-     (compilación) entra en el ciclo de corrección del paso 8; un `bloqueado` sigue la regla de bloqueo del punto 1
-     del «Orden de evaluación».
-   - Si cambió Java, ejecuta `python3 -I -B .agents/scripts/servicios.py escribir-jdk-ruta <servicio>...` solo para
+   - Antes de `file-writer`, para que su compilación use ya el JDK y el wrapper aprobados: si cambió Java, ejecuta `python3 -I -B .agents/scripts/servicios.py escribir-jdk-ruta <servicio>...` solo para
      los servicios del plan; usa la ruta aprobada y con `null` no escribe. No abras `gradle.properties` ni
      reproduzcas sus otras líneas; si el comando rechaza una continuación, informa el motivo y espera su corrección
      aprobada.
@@ -70,6 +66,10 @@ Una orden de lote con `--todos` o `--servicios` es una sola orden. La prohibici�
      usuario para Gradle y red y usando el JDK aprobado que admite el wrapper actual. Incluye en la revisión los
      cuatro archivos del wrapper enumerados en el plan; no sustituyas la suma publicada por una calculada sobre una
      descarga sin verificar.
+   - `file-writer` recibe `approved-plan.md`, `code-changes.md` y, si existe, `feedback.md`, y cambia únicamente los
+     builds y artefactos aprobados. No cambia versiones ajenas ni resuelve conflictos por su cuenta. Un `fallo`
+     (compilación) entra en el ciclo de corrección del paso 8; un `bloqueado` sigue la regla de bloqueo del punto 1
+     del «Orden de evaluación».
 
 7. **Documentación posterior y asociación.**
    - Cualquier orden que escriba (cargas, `./gradlew wrapper`, ediciones masivas, scripts) va una por llamada, leyendo su resultado antes de lanzar la siguiente.

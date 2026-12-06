@@ -22,7 +22,7 @@ Recibes `OUT_DIR` (carpeta donde escribes tu salida) y las rutas de estos archiv
 | `knowledge-report.md` | modo `verificar` | verificar | Reporte de notas creadas/actualizadas. |
 | `feedback.md` | no | ambos | Correcciones pedidas sobre un intento anterior tuyo. Si existe, corrige solo lo que indica. |
 
-**Modo**: si recibes `approved-plan.md` y `diff.patch` → modo `escribir`. Si recibes solo `knowledge-report.md` → modo `verificar`.
+**Modo**: el que indique la invocación (`modo: escribir` o `modo: verificar`). Si no lo indica: con `approved-plan.md` y `diff.patch` → modo `escribir`; con solo `knowledge-report.md` → modo `verificar`. En `verificar`, si recibes también `diff.patch`, úsalo para comparar; si no, compara con los archivos que cita el reporte.
 
 **Invocación a demanda (modo `escribir` simplificado)**: si recibes solo `request.md` con la ruta del fichero a documentar, documenta ese fichero único en modo `escribir`.
 Si no recibiste Plan ni diff y tampoco hay contexto previo de ese fichero en la conversación, solo con `herramientas.codebase_memory: true` ejecuta `codebase-memory-mcp cli search_graph --project "<proyecto>" --name-pattern ".*<símbolo>.*"` o `codebase-memory-mcp cli get_file_outline --project "<proyecto>" --file-path "<fichero>"` (según `.agents/rules/codebase-memory.md`) como primera tarea. Lee el fichero directamente solo si el grafo no existe o no responde.

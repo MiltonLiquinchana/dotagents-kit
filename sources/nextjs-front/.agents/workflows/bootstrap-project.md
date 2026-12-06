@@ -47,9 +47,9 @@ Antes de sembrar, enumera los destinos concretos de la inicialización y present
 
 ### Paso 1: Siembra de Utilidades Core (`utils/`)
 
-**Ejecución**: subagente con rol `api-integration-architect` (ver `.agents/workflows/references/ejecutar-fase.md`).
+**Ejecución**: subagente con la skill `api-integration-architect` en modo `implementacion`, con `approved-plan.md` (ver `.agents/workflows/references/ejecutar-fase.md`). Su salida es `RUN_DIR/code-changes.core.md`; no escribe en el proyecto.
 
-El agente copia y adapta los templates desde:
+La propuesta copia y adapta los templates desde:
 `.agents/skills/api-integration-architect/assets/templates/core/` hacia la carpeta `utils/` del proyecto:
 
 1. **`utils/Logger.ts`** ➔ desde `Logger.template.ts`.
@@ -85,9 +85,9 @@ Cualquier cambio respecto a las plantillas, salvo sustituir marcadores, se decla
 
 ### Paso 2: Infraestructura de Estado Global (`app/` y `lib/`)
 
-**Ejecución**: subagente con rol `frontend-developer` (ver `.agents/workflows/references/ejecutar-fase.md`).
+**Ejecución**: subagente con la skill `frontend-developer`, con `approved-plan.md` (ver `.agents/workflows/references/ejecutar-fase.md`). Su salida es `RUN_DIR/code-changes.estado.md`; no escribe en el proyecto.
 
-Si el proyecto utilizará Redux para estado global (por ejemplo, filtros de fecha compartidos o asistentes multi-paso), el agente siembra desde:
+Si el proyecto utilizará Redux para estado global (por ejemplo, filtros de fecha compartidos o asistentes multi-paso), la propuesta siembra desde:
 `.agents/skills/frontend-developer/assets/templates/providers/`:
 
 1. **`lib/store.ts`** ➔ desde `store.template.ts`
@@ -102,15 +102,15 @@ Si el proyecto utilizará Redux para estado global (por ejemplo, filtros de fech
 <!-- si integraciones.autenticacion=clerk -->
 ### Base de autenticación
 
-La fase de integración copia `ClerkToken.template.ts` a `utils/ClerkToken.ts`. La fase de UI siembra los assets de `frontend-developer/assets/templates/clerk/`: `proxy.template.ts` a `proxy.ts`, SignIn/SignUp a `app/(login)/sign-in/[[...sign-in]]/page.tsx` y `app/(login)/sign-up/[[...sign-up]]/page.tsx`, e integra ClerkLayout en el layout existente sin eliminar otros providers. Si está generado ClerkTokenSetup, lo copia a `app/ui/auth/ClerkTokenSetup.tsx` y lo monta dentro de ClerkProvider. No usa un getter global de tokens del servidor.
+La fase de integración propone en `RUN_DIR/code-changes.auth-api.md` copiar `ClerkToken.template.ts` a `utils/ClerkToken.ts`. La fase de UI propone en `RUN_DIR/code-changes.auth-ui.md` los assets de `frontend-developer/assets/templates/clerk/`: `proxy.template.ts` a `proxy.ts`, SignIn/SignUp a `app/(login)/sign-in/[[...sign-in]]/page.tsx` y `app/(login)/sign-up/[[...sign-up]]/page.tsx`, e integra ClerkLayout en el layout existente sin eliminar otros providers. Si está generado ClerkTokenSetup, lo copia a `app/ui/auth/ClerkTokenSetup.tsx` y lo monta dentro de ClerkProvider. No usa un getter global de tokens del servidor.
 
 Usa `@clerk/nextjs` con la versión compatible declarada en el proyecto (referencia del original: ^7.2.2); no instala paquetes sin permiso. Declara solo los nombres de `integraciones.variables_autenticacion` en el ejemplo de entorno, sin valores. Las rutas de acceso y registro son públicas. La variante de gestión determina si aparece pre-registro en el proxy; bootstrap no crea una pantalla de gestión sin su instalación aprobada.
 <!-- fin -->
-### Paso 3: Verificación de Tipos
+### Paso 3: Escritura y verificación de tipos
 
-Ejecuta en consola:
+La fase `file-writer` recibe `approved-plan.md` y todos los `code-changes*.md` de los pasos anteriores y escribe solo los archivos aprobados; produce `write-report.md`. Después ejecuta `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/approved-plan.md`: un desajuste vuelve a la fase que propuso el archivo, con `feedback.md`. Luego ejecuta en consola, con el ejecutor de `frontend.gestor_paquetes` (`npx --no-install`, `pnpm exec` o `yarn`):
 ```bash
-npx tsc --noEmit
+npx --no-install tsc --noEmit
 ```
 Verifica que todos los archivos recién creados compilen sin errores de TypeScript y que los alias de path (`@/*`) en `tsconfig.json` apunten correctamente a la raíz del proyecto.
 

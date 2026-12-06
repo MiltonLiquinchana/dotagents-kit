@@ -101,11 +101,10 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa y continúa a C5.
 - **Salida esperada**: `RUN_DIR/test-report.md`
 - **Condición**: solo si la corrección toca `services/` o `controllers/` y existe script `"test"` en `package.json`
 - **Según el resultado**:
-  - `estado: ok` → C6.
+  - `estado: ok` → como las pruebas nuevas ya están en el árbol, repetir `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/approved-plan.md` y regenerar `RUN_DIR/diff.patch` antes de C6.
   - `estado: fallo`:
-    - Identificar las capas que deben corregirse según `feedback.md`; si no está claro, reintentar ambas. Antes de cada re-invocación, mover solo el artefacto activo de esa capa a `history/code-changes.<capa>.<n>.md`.
-    - Escribir `RUN_DIR/feedback.md` con las correcciones requeridas de `test-report.md`.
-    - Volver a C3 (consume 1 iteración del ciclo de corrección).
+    - Si el fallo está en la prueba (aserción, mock o datos mal escritos), volver a C5 con `feedback.md`; solo `test-engineer` escribe en `__tests__/`. Máximo dos intentos; no consume iteración del ciclo.
+    - Si está en el código, anotar las correcciones de `test-report.md` en `RUN_DIR/feedback.md`, repetir comparación y `diff.patch` como en `ok`, y seguir a C6 (comprobaciones completas).
   - `estado: bloqueado` → detener e informar al usuario.
 
 ## C6 — Revisión de calidad y Static Analysis Gate
@@ -117,12 +116,12 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa y continúa a C5.
 - **Condición**: siempre
 - **Según el resultado**:
   - `veredicto: APPROVED` o `APPROVED WITH RECOMMENDATIONS` → antes de avanzar, ejecuta `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`; si falla, repite la revisión una vez sin consumir iteración (si vuelve a fallar, detente e informa). Si pasa, C7.
-  - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`:
+  - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`, o cualquier veredicto con fallos anotados antes en `RUN_DIR/feedback.md`:
     - Identificar las capas que deben corregirse según `feedback.md`; si no está claro, reintentar ambas. Antes de cada re-invocación, mover solo el artefacto activo de esa capa a `history/code-changes.<capa>.<n>.md`.
-    - Escribir `RUN_DIR/feedback.md` con los hallazgos de `review.md`.
-    - Volver a C3 (consume 1 iteración del ciclo de corrección).
+    - Añadir a `RUN_DIR/feedback.md` los hallazgos de `review.md`: un único feedback con todo lo pendiente.
+    - Volver a C3 una sola vez (consume 1 iteración del ciclo de corrección).
   - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: ARQUITECTURA`:
-    - Pausa de confirmación con el usuario antes de escalar a Ruta Completa. Si el usuario confirma: ejecutar limpieza git con las rutas de `## Archivos tocados`, mover `RUN_DIR` a `history/attempt-<n>/`, ejecutar `python3 -I -B .agents/scripts/codebase-memory.py --indexar` e iniciar Ruta Completa desde el Paso 1 (consume 1 reinicio).
+    - Pausa de confirmación con el usuario antes de escalar a Ruta Completa. Si el usuario confirma: ejecutar limpieza git con las rutas de `## Archivos tocados`, mover los archivos de `RUN_DIR` (salvo `request.md` y `manifest.md`) a `history/attempt-<n>/`; si `herramientas.codebase_memory` es `true`, ejecutar `python3 -I -B .agents/scripts/codebase-memory.py --indexar` e iniciar Ruta Completa desde el Paso 1 (consume 1 reinicio).
   - `veredicto: BLOCKED (infraestructura)` → detener e informar al usuario sin consumir iteraciones.
 
 ## C7 — Actualizar Base de Conocimiento
@@ -145,7 +144,7 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa y continúa a C5.
 - **Condición**: siempre
 - **Según el resultado**:
   - `estado: ok` → C8.5.
-  - `estado: fallo` | `bloqueado` → bloquear el commit; invocar inmediatamente `knowledge-writer` para autocorregir el frontmatter de las notas con `estado_vinculacion: pendiente` y repetir la verificación hasta obtener `estado: ok`.
+  - `estado: fallo` | `bloqueado` → bloquear el commit; invocar una vez `knowledge-writer` en `modo: escribir`, con `approved-plan.md`, `diff.patch` y `feedback.md` (las notas con `estado_vinculacion: pendiente` y su causa), para que corrija su frontmatter; después repetir la verificación una sola vez. Si vuelve a fallar, detener e informar al usuario con las notas pendientes.
 
 ## C8.5 — Prueba de humo
 

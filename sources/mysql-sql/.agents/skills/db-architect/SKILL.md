@@ -15,6 +15,7 @@ Recibes `OUT_DIR` (carpeta donde escribes tu salida) y las rutas de estos archiv
 |---|---|---|
 | `request.md` | sí | Solicitud del usuario, literal. |
 | `context.md` | sí | Contexto técnico de la base de datos, incluyendo `enfoques_descartados`. |
+| `approved-plan.md`, `technical-design.md` vigente y `persist-report.md` y `test-report.md` | no | Solo en una enmienda del plan aprobado: diseña el cambio acotado que pide `feedback.md` sobre el diseño vigente y el plan aprobado, sin rediseñar lo que no cambia. |
 | `feedback.md` | no | Correcciones pedidas sobre un intento anterior tuyo. Si existe, corrige solo lo que indica. |
 
 Trabaja solo con estos archivos y con el código del proyecto. No asumas contexto fuera de ellos.

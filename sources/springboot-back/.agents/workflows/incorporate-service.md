@@ -144,7 +144,7 @@ python3 -I -B .agents/scripts/documentacion.py comprobar-existencia || exit 1
    `qa-engineer` ejecuta pruebas de cada servicio afectado con permiso para Gradle;
    usa `./gradlew compileJava test`.
 <!-- si devops.infraestructura=jenkins-kubernetes -->
-   Si el plan aprobó grpc provisional, `qa-engineer`, con permiso de Gradle, ejecuta `./gradlew dependencyInsight --dependency io.grpc:grpc-api` desde el gateway sembrado y registra versión y origen resueltos. Si difiere, vuelve a `file-writer` con feedback.md para cambiar solo `__VERSION_GRPC__` por esa resolución ya autorizada como provisional, sin enmienda; repite comparación, compilación y pruebas.
+   Si el plan aprobó grpc provisional, `qa-engineer`, con permiso de Gradle, ejecuta `./gradlew dependencyInsight --dependency io.grpc:grpc-api` desde el gateway sembrado y registra versión y origen resueltos. Si difiere, `backend-developer` emite con feedback.md un `code-changes.md` que solo cambia `__VERSION_GRPC__` por esa resolución ya autorizada como provisional y `file-writer` lo aplica, sin enmienda; repite comparación, compilación y pruebas.
 <!-- fin -->
    La fase de revisión de todo el diff se asigna a `.agents/skills/code-reviewer/SKILL.md`, cuyo gate es `node .agents/scripts/sonar-diff-gate.mjs` (análisis por MCP, sin subir análisis al servidor); el orquestador acepta `APPROVED` o `APPROVED WITH RECOMMENDATIONS` solo tras `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json` y, si falla, repite la revisión una vez sin consumir iteración (si vuelve a fallar, detente e informa). No se ejecuta `./gradlew sonar` en ningún paso: el análisis en el servidor lo hace el pipeline. Según el veredicto:
    - `CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`, fallos de comparación, compilación o pruebas → vuelven a
@@ -170,7 +170,7 @@ python3 -I -B .agents/scripts/documentacion.py comprobar-existencia || exit 1
 <!-- fin -->
 9. `tech-writer` produce docs-summary.md; actualiza el grafo solo si herramientas.codebase_memory
    es true, con `python3 -I -B .agents/scripts/codebase-memory.py --indexar`. Registra las salidas literales y estados en manifest. Cada fase ok avanza;
-   fallo vuelve con `feedback.md`, máximo dos intentos por ciclo; cuando la fase lo consume,
+   un `fallo` de `tech-writer` (falta documentación en el código) no se corrige aquí: vuelve a `backend-developer` con `feedback.md`, después `file-writer`, y se repite el paso 8 completo (consume un intento del ciclo); otro `fallo` vuelve a su fase con `feedback.md`, máximo dos intentos por ciclo; cuando la fase lo consume,
    `feedback.md` pasa a `history/feedback.<n>.md`; agotamiento o dato ausente implica bloqueado. No declares éxito con
    comandos pendientes ni pruebas fallidas.
 

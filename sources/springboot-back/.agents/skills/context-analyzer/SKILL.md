@@ -14,6 +14,7 @@ Recibes `OUT_DIR` (carpeta donde escribes tu salida) y las rutas de estos archiv
 | Artefacto | Obligatorio | Contenido |
 |---|---|---|
 | `request.md` | sí | Solicitud del usuario, literal. |
+| `master-plan.md` | no | Plan maestro aprobado de una feature multiservicio: endpoints, mensajes y contrato cruzado que tu salida respeta (y, en revisión, que el diff cumple). |
 | `feedback.md` | no | Correcciones pedidas sobre un intento anterior tuyo. Si existe, corrige solo lo que indica. |
 
 Trabaja solo con estos archivos y con el código del proyecto. No asumas contexto fuera de ellos.

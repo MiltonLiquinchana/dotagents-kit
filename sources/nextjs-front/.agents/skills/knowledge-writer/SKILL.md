@@ -22,7 +22,7 @@ Recibes `OUT_DIR` (carpeta donde escribes tu salida) y las rutas de estos archiv
 | `knowledge-report.md` | modo `verificar` | verificar | Reporte de notas creadas/actualizadas. |
 | `feedback.md` | no | ambos | Correcciones pedidas sobre un intento anterior tuyo. Si existe, corrige solo lo que indica. |
 
-**Modo**: si recibes `approved-plan.md` y `diff.patch` → modo `escribir`. Si recibes solo `knowledge-report.md` → modo `verificar`.
+**Modo**: el que indique la invocación (`modo: escribir` o `modo: verificar`). Si no lo indica: con `approved-plan.md` y `diff.patch` → modo `escribir`; con solo `knowledge-report.md` → modo `verificar`. En `verificar`, si recibes también `diff.patch`, úsalo para comparar; si no, compara con los archivos que cita el reporte.
 
 **Invocación a demanda (modo `escribir` simplificado)**: si recibes solo `request.md` con la ruta del fichero a documentar, documenta ese fichero único en modo `escribir`.
 

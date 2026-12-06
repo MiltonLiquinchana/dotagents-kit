@@ -5,8 +5,8 @@ aprobado y espera la aprobación literal del usuario. La abren los disparadores 
 
 ## Ámbito
 
-La usa change-version. `full-route-db.md` y `correction-route-db.md` siguen con su propia regla:
-reinicio desde el diseño.
+La usa change-version. Las rutas completa y de corrección usan su propia enmienda acotada, definida en la Ruta Completa (sin rediseño;
+el rediseño es el reinicio por `ARQUITECTURA`).
 
 ## Disparadores
 

@@ -104,6 +104,7 @@ Antes de presentar el plan para aprobación, guarda el borrador en `RUN_DIR/plan
   - el plan anterior pasa a `history/approved-plan.<n>.md` y, con él, los artefactos de diseño congelados que cambien;
   - se añade una fila al manifest con `enmienda <n>`;
   - la enmienda no consume iteraciones de corrección. Tope: 2 enmiendas por feature; con la tercera, se para y se propone reiniciar desde el diseño.
+  - al aprobarse, los `code-changes*.md`, `write-report.md` y la salida de la fase bloqueada del intento pasan a `history/<nombre>.enmienda-<n>.md`; la ruta se reanuda en el Paso 2b (`backend-developer`) con el plan nuevo y `feedback.md` con la causa, y repite después todas las comprobaciones.
 - **Si el usuario indica cambios**:
   - De formato/redacción: el workflow edita el Plan directamente y vuelve a presentarlo.
   - De contenido técnico: reinvoca la skill de diseño correspondiente con `RUN_DIR/feedback.md` y regenera en cascada.
@@ -127,7 +128,7 @@ Antes de presentar el plan para aprobación, guarda el borrador en `RUN_DIR/plan
 - **Condición**: solo si `approved-plan.md` tiene la sección `## Servicio nuevo`; si no, pasa al Paso 2a con exposición o al Paso 2b con Capas Estrictas (anota "Creación de servicio: omitida, sin sección" en el manifest).
 - **Según el resultado**:
 <!-- si devops.infraestructura=jenkins-kubernetes -->
-  - `estado: ok` → si se creó un gateway, confirma que su carpeta coincide con `backend.gateway`, declarado antes de crearlo junto con `gateway_nodo_puerto` y `cors_origenes` de cada entorno desplegable; no pidas declararlo después ni regenerar por esas claves. La propuesta con gateway null debió terminar bloqueada en Paso 1c con `## Antes de crear el gateway` en inter-service-design.md y el remedio «edita `stack.yaml` con esos valores y relanza el workflow», sin aprobación ni escritura de archivos del proyecto; registra ese estado en el manifest al recibirlo. Repite `python3 -I -B .agents/scripts/servicios.py validar-entornos` tras sembrarlo y antes del modo generar; si bloquea, detente. Prevé `preparar-documentacion` para el tren de Spring Cloud y las versiones de módulo de Gateway y, cuando se use, de Kubernetes que resuelve `resolver-bom` por tecnología con `--todos` o `--servicios` del alcance aprobado, una vista previa y una confirmación con `--huella` de su resumen aprobado, siguiendo preparar-documentacion, tras crear el gateway. Después avanza al Paso 2a con exposición o al Paso 2b con Capas Estrictas (multiservicio si aplica, ya con el servicio creado); el compilado y las pruebas cubren también el servicio nuevo. Los artefactos del servicio nuevo se generan en modo `generar` en Paso 2c y el plan debe listarlos. En el paso de pruebas, `qa-engineer`, con permiso de Gradle, ejecuta en el gateway `./gradlew dependencyInsight --dependency io.grpc:grpc-api` si la versión grpc fue aprobada como provisional; si difiere, vuelve a `file-writer` con feedback.md para cambiar solo esa versión, sin enmienda, y repite comparación y pruebas.
+  - `estado: ok` → si se creó un gateway, confirma que su carpeta coincide con `backend.gateway`, declarado antes de crearlo junto con `gateway_nodo_puerto` y `cors_origenes` de cada entorno desplegable; no pidas declararlo después ni regenerar por esas claves. La propuesta con gateway null debió terminar bloqueada en Paso 1c con `## Antes de crear el gateway` en inter-service-design.md y el remedio «edita `stack.yaml` con esos valores y relanza el workflow», sin aprobación ni escritura de archivos del proyecto; registra ese estado en el manifest al recibirlo. Repite `python3 -I -B .agents/scripts/servicios.py validar-entornos` tras sembrarlo y antes del modo generar; si bloquea, detente. Prevé `preparar-documentacion` para el tren de Spring Cloud y las versiones de módulo de Gateway y, cuando se use, de Kubernetes que resuelve `resolver-bom` por tecnología con `--todos` o `--servicios` del alcance aprobado, una vista previa y una confirmación con `--huella` de su resumen aprobado, siguiendo preparar-documentacion, tras crear el gateway. Después avanza al Paso 2a con exposición o al Paso 2b con Capas Estrictas (multiservicio si aplica, ya con el servicio creado); el compilado y las pruebas cubren también el servicio nuevo. Los artefactos del servicio nuevo se generan en modo `generar` en Paso 2c y el plan debe listarlos. En el paso de pruebas, `qa-engineer`, con permiso de Gradle, ejecuta en el gateway `./gradlew dependencyInsight --dependency io.grpc:grpc-api` si la versión grpc fue aprobada como provisional; si difiere, `backend-developer` emite con feedback.md un `code-changes.md` que solo cambia esa versión en el `build.gradle` del gateway y `file-writer` lo aplica, sin enmienda, y repite comparación y pruebas.
 <!-- si devops.infraestructura=ninguna -->
   - `estado: ok` → si se creó un gateway, confirma que su carpeta coincide con `backend.gateway`, declarado antes de crearlo; no pidas declararlo después ni regenerar por esa clave. La propuesta con gateway null debió terminar bloqueada en Paso 1c con `## Antes de crear el gateway` en inter-service-design.md y el remedio «edita `stack.yaml` con esos valores y relanza el workflow», sin aprobación ni escritura de archivos del proyecto; registra ese estado en el manifest al recibirlo. Prevé `preparar-documentacion` para el tren de Spring Cloud y las versiones de módulo de Gateway que resuelve `resolver-bom` por tecnología con `--todos` o `--servicios` del alcance aprobado, una vista previa y una confirmación con `--huella` de su resumen aprobado, siguiendo preparar-documentacion, tras crear el gateway. Después avanza al Paso 2a con exposición o al Paso 2b con Capas Estrictas (multiservicio si aplica, ya con el servicio creado); el compilado y las pruebas cubren también el servicio nuevo.
 <!-- fin -->
@@ -213,7 +214,7 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa en el output y avanza al Paso 
 - **Condición**: siempre que haya código nuevo o modificado con API pública (exports, endpoints o interfaces). Si se omite, registra en `manifest.md` un motivo concreto.
 - **Según el resultado**:
   - `estado: ok` → avanzar al Paso 3.
-  - `estado: fallo` (falta Javadoc o la actualización del README según la skill): pedir autorización al usuario para gastar una iteración, escribir `RUN_DIR/feedback.md` con los archivos que faltan documentar, mover `code-changes.md` a `history/code-changes.<n>.md` y volver al Paso 2b (consume 1 iteración del ciclo de corrección).
+  - `estado: fallo` (falta Javadoc o la actualización del README según la skill): anotar en `RUN_DIR/feedback.md` los archivos que faltan documentar y seguir al Paso 3 (comprobaciones completas: la vuelta al Paso 2b se hace una sola vez, tras la revisión).
   - `estado: bloqueado` → detener e informar al usuario.
 
 ## Paso 3 — Pruebas
@@ -224,11 +225,10 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa en el output y avanza al Paso 
 - **Salida esperada**: `RUN_DIR/test-report.md`
 - **Condición**: siempre
 - **Según el resultado**:
-  - `estado: ok` → Paso 4.
+  - `estado: ok` → como las pruebas nuevas ya están en el árbol, repetir `python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/approved-plan.md` y regenerar `RUN_DIR/diff.patch` (`git add -N` + `git diff HEAD`) antes del Paso 4.
   - `estado: fallo` (alguna prueba fallida):
-    - Mover `code-changes.md` a `history/code-changes.<n>.md`.
-    - Escribir `RUN_DIR/feedback.md` con las correcciones requeridas de `test-report.md`.
-    - Volver al Paso 2b (consume 1 iteración del ciclo de corrección).
+    - Si el fallo está en la prueba (stub, aserción o datos mal escritos), volver al Paso 3 con `feedback.md`; solo `qa-engineer` escribe en `src/test/**`. Máximo dos intentos; no consume iteración del ciclo.
+    - Si está en el código, anotar las correcciones de `test-report.md` en `RUN_DIR/feedback.md`, repetir comparación y `diff.patch` como en `ok`, y seguir al Paso 4 (comprobaciones completas).
   - `estado: bloqueado` → detener e informar al usuario (si es por infraestructura Docker/BD, no consume iteraciones).
 
 ## Paso 4 — Revisión de calidad y Static Analysis Gate
@@ -244,12 +244,12 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa en el output y avanza al Paso 
 <!-- si devops.infraestructura=ninguna -->
   - `veredicto: APPROVED` o `APPROVED WITH RECOMMENDATIONS` → antes de avanzar, ejecuta `node .agents/scripts/sonar-diff-gate.mjs --comprobar-recibo RUN_DIR/gate-recibo.json`; si falla, repite la revisión una vez sin consumir iteración (si vuelve a fallar, detente e informa). Si pasa, Paso 6; registra en el manifest "DevOps: omitido, sin infraestructura declarada".
 <!-- fin -->
-  - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`:
+  - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: IMPLEMENTACION`, o cualquier veredicto con fallos anotados en `RUN_DIR/feedback.md` en los pasos 2d o 3:
     - Mover `code-changes.md` a `history/code-changes.<n>.md`.
-    - Escribir `RUN_DIR/feedback.md` con los hallazgos de `review.md`.
-    - Volver al Paso 2b (consume 1 iteración del ciclo de corrección).
+    - Añadir a `RUN_DIR/feedback.md` los hallazgos de `review.md`: un único feedback con todo lo pendiente.
+    - Volver al Paso 2b una sola vez (consume 1 iteración del ciclo de corrección).
   - `veredicto: CHANGES REQUIRED` con `tipo_rechazo: ARQUITECTURA`:
-    - Pausa de confirmación con el usuario antes de reiniciar desde el Paso 1a. Si el usuario confirma: ejecutar limpieza git con las rutas de `## Archivos tocados`, mover `RUN_DIR` a `history/attempt-<n>/`, ejecutar `python3 -I -B .agents/scripts/codebase-memory.py --indexar` e iniciar desde el Paso 1a (consume 1 reinicio).
+    - Pausa de confirmación con el usuario antes de reiniciar desde el Paso 1a. Si el usuario confirma: ejecutar limpieza git con las rutas de `## Archivos tocados`, mover los archivos de `RUN_DIR` (salvo `request.md` y `manifest.md`) a `history/attempt-<n>/`; si `herramientas.codebase_memory` es `true`, ejecutar `python3 -I -B .agents/scripts/codebase-memory.py --indexar` e iniciar desde el Paso 1a (consume 1 reinicio).
   - `veredicto: BLOCKED (infraestructura)` → detener e informar al usuario sin consumir iteraciones.
 
 <!-- si devops.infraestructura=jenkins-kubernetes -->
@@ -287,7 +287,7 @@ Genera `RUN_DIR/graph-status.md`. Si falla, avisa en el output y avanza al Paso 
 - **Condición**: siempre
 - **Según el resultado**:
   - `estado: ok` → Paso 7.5.
-  - `estado: fallo` | `bloqueado` → bloquear el commit; invocar inmediatamente `knowledge-writer` para autocorregir el frontmatter de las notas con `estado_vinculacion: pendiente` y repetir la verificación hasta obtener `estado: ok`.
+  - `estado: fallo` | `bloqueado` → bloquear el commit; invocar una vez `knowledge-writer` en `modo: escribir`, con `approved-plan.md`, `diff.patch` y `feedback.md` (las notas con `estado_vinculacion: pendiente` y su causa), para que corrija su frontmatter; después repetir la verificación una sola vez. Si vuelve a fallar, detener e informar al usuario con las notas pendientes.
 
 ## Paso 7.5 — Prueba en vivo
 
