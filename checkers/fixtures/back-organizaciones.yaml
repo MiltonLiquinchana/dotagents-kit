@@ -1,0 +1,57 @@
+version_esquema: 1
+proyecto:
+  nombre: prueba-back
+  stack: springboot
+backend:
+  group: org.ejemplo
+  java: 26
+  spring_boot: "4.0.6"
+  build: gradle
+  gateway: gateway-service
+  cors_origenes: [http://localhost:3000]
+  persistencia: jdbc
+  lombok: false
+  prueba_viva: false
+  jdk_ruta_desarrollo: null
+  perfil_local: feature
+integraciones:
+  autenticacion: clerk
+  gestion_usuarios: organizaciones
+  clerk_issuer_uri: https://clerk.example.invalid
+  variables_autenticacion: [CLERK_SECRET_KEY]
+herramientas:
+  codebase_memory: false
+git:
+  rama_base: null
+api_error:
+  campo_mensaje: message
+  campo_codigo: null
+devops:
+  infraestructura: jenkins-kubernetes
+  jenkinsfile: devops/Jenkinsfile
+  nodos:
+    general: general
+    compilacion: compilacion
+    docker: docker
+  registry: ejemplo
+  entornos:
+    pruebas:
+      rama: pruebas
+      sufijo: qa
+      credencial_kubeconfig: id-ficticio
+      imagen: construir
+      desplegar: false
+  java_home_nodo: /opt/jdk-26
+  java_home_contenedor: /opt/jdk-26
+  jdk_url: https://jdk.example.invalid/jdk-26.tar.gz
+  slack_canal: null
+  credencial_bd_pruebas: null
+nomenclatura:
+  clase_aplicacion: "{AliasPascal}ServiceApplication"
+documentacion:
+  url_api: http://localhost:5055
+  variable_password: null
+  modelo_chat: null
+  modelo_contexto_grande: null
+  modelo_transformacion: null
+  timeout_chat: 120

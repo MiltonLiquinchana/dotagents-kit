@@ -2,8 +2,10 @@
 """Genera proyectos desde fixtures y comprueba sus workflows."""
 
 import argparse
+import ast
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -13,57 +15,108 @@ from tempfile import TemporaryDirectory
 CHECKERS = Path(__file__).resolve().parent
 CARPETAS = {"back": "springboot-back", "front": "nextjs-front", "sql": "mysql-sql"}
 COMPARACION = "python3 -I -B .agents/scripts/comparar-plan.py RUN_DIR/approved-plan.md"
+CODIGO = re.compile(r"`([^`\n]+)`")
+# Una cerca se cierra con el mismo carácter repetido al menos tantas veces como al abrir.
+OCULTO = re.compile(
+    r"<!--.*?(?:-->|\Z)|"
+    r"^[ \t]*(?P<cerca>(?P<marca>[`~])(?P=marca){2,})[^\n]*\n"
+    r".*?(?:^[ \t]*(?P=cerca)(?P=marca)*[ \t]*$|\Z)", re.M | re.S,
+)
+CIERRE = re.compile(
+    r"bash \.agents/scripts/preflight\.sh --workflow ([\w-]+) --fase cierre"
+    r"(?: --dato [a-z_][a-z0-9_]*=[^\s=]+)*(?: --plan [^\s]+)?"
+)
+
+
+def texto_visible(ruta):
+    texto = OCULTO.sub("", ruta.read_text(encoding="utf-8"))
+    bloques = []
+    for linea in texto.splitlines():
+        linea = linea.strip()
+        if (linea and bloques and bloques[-1] and not bloques[-1].startswith("#")
+                and not re.match(r"\d+\.\s|#|- |\|", linea)):
+            bloques[-1] += " " + linea
+        else:
+            bloques.append(linea)
+    return "\n".join(bloques)
 
 
 def gestion_usuarios(workflows, stack):
-    texto = (workflows / "add-user-management.md").read_text(encoding="utf-8")
+    texto = texto_visible(workflows / "add-user-management.md")
     inicio = re.search(r"^1\.\s", texto, re.M)
     fin = re.search(r"^## Según el veredicto\s*$", texto, re.M)
     if not inicio or not fin or inicio.start() >= fin.start():
-        return False, "faltan los límites de los pasos numerados"
+        raise ValueError("falta el primer paso numerado o el encabezado «Según el veredicto»")
     pasos = texto[inicio.start():fin.start()]
-    escrituras = {
-        "back": [r"`file-writer`", r"`devops-engineer`\s+en modo generar"],
-        "front": [r"`file-writer`"],
-        "sql": [r"`sql-writer`", r"Añade la celda de semillas aprobada"],
-    }
-    ultima = 0
-    for patron in escrituras[stack]:
-        menciones = list(re.finditer(patron, pasos))
-        if not menciones:
-            return False, f"falta la escritura de producción correspondiente a {patron}"
-        ultima = max(ultima, menciones[-1].end())
-
-    patron_limite = r"^\d+\. La fase de pruebas\b" if stack == "sql" else r"\bgit add -N\b"
-    limite = re.search(patron_limite, pasos, re.M)
+    nombre = "sql-writer" if stack == "sql" else "file-writer"
+    escritor = rf"(?<![\w-]){nombre}(?![\w-])"
+    primero = re.search(escritor, pasos)
+    if not primero:
+        raise ValueError(f"falta {nombre} en los pasos")
+    patron_limite = (re.compile(r"^\d+\. La fase de pruebas\b", re.M | re.I)
+                    if stack == "sql" else re.compile(r"\bgit add -N\b"))
+    limite = patron_limite.search(pasos, primero.end())
     if not limite:
-        return False, "falta el comienzo del paso de pruebas o del diff"
-    # Ambas órdenes pueden estar en la misma línea. Se comparan posiciones en el texto.
-    for orden in re.finditer(r"`([^`\n]+)`", pasos[ultima:limite.start()]):
-        if orden[1].split() == COMPARACION.split():
+        raise ValueError(f"falta el comienzo del paso de pruebas o del diff después de {nombre}")
+    escrituras = {
+        "back": escritor + r"|(?<![\w-])devops-engineer`?[ \t]+en modo generar\b",
+        "front": escritor,
+        "sql": escritor + r"|Añade la celda de semillas aprobada\b",
+    }
+    antes = pasos[:limite.start()]
+    ultima = max(m.end() for m in re.finditer(escrituras[stack], antes))
+    prefijo = COMPARACION.split()
+    for orden in CODIGO.finditer(antes):
+        if orden.start() < ultima or orden[1].split()[:len(prefijo)] != prefijo:
+            continue
+        try:
+            argumentos = shlex.split(orden[1])
+        except ValueError:
+            continue
+        if "--solo-plan" not in argumentos:
             return True, "compara el árbol tras la escritura de producción"
     return False, "falta la comparación del árbol entre la última escritura y las pruebas o el diff"
 
 
-def preflight_de_cierre(workflows, stack):
-    referencia = (workflows / "references/ejecutar-fase.md").read_text(encoding="utf-8")
-    oraciones = [frase for frase in re.split(r"(?<=[.!?])\s+|\n\s*\n", referencia)
-                 if re.search(r"\bpreflight de cierre\b", frase, re.I)]
-    if len(oraciones) != 1:
-        return False, f"se encontraron {len(oraciones)} oraciones sobre el preflight de cierre"
-    if "El preflight de cierre lo comprueba." in referencia:
-        return False, "permanece la frase genérica sobre el preflight de cierre"
+def exclusiones_del_preflight(ruta):
+    try:
+        arbol = ast.parse(ruta.read_text(encoding="utf-8"))
+    except SyntaxError as error:
+        raise ValueError(f"preflight.py inválido en la línea {error.lineno}: {error.msg}") from error
+    for nodo in ast.walk(arbol):
+        if not isinstance(nodo, ast.If) or not isinstance(nodo.body[0], ast.Expr):
+            continue
+        if ast.unparse(nodo.body[0]) == "self.control_ejecucion()":
+            condicion = nodo.test
+            es_conjuncion = isinstance(condicion, ast.BoolOp) and isinstance(condicion.op, ast.And)
+            terminos = condicion.values if es_conjuncion else [condicion]
+            return {m[1] for termino in terminos
+                    if (m := re.fullmatch(r"self\.workflow != '([\w-]+)'", ast.unparse(termino)))}
+    raise ValueError("falta el if inmediatamente anterior a self.control_ejecucion() en preflight.py")
 
+
+def preflight_de_cierre(workflows, stack):
+    excluidos = exclusiones_del_preflight(workflows.parent / "scripts/preflight.py")
+    referencia = texto_visible(workflows / "references/ejecutar-fase.md")
+    oraciones = [(frase, parrafo) for parrafo in referencia.splitlines()
+                 for frase in re.split(r"(?<=[.!?])\s+", parrafo)
+                 if re.search(r"\bpreflight\s+de\s+cierre\b", frase, re.I)]
+    if not oraciones:
+        return False, "se encontraron 0 oraciones sobre el preflight de cierre"
+    if len(oraciones) > 1:
+        raise ValueError(f"se encontraron {len(oraciones)} oraciones sobre el preflight de cierre")
+
+    frase, parrafo = oraciones[0]
     archivos = list(workflows.glob("*.md"))
-    esperados = {ruta.stem for ruta in archivos if "--fase cierre" in ruta.read_text(encoding="utf-8")}
-    frase = oraciones[0]
-    citados = set(re.findall(r"`(?:workflows/)?([a-z0-9-]+)(?:\.md)?`", frase))
-    for ruta in archivos:
-        if re.search(r"(?<![\w-])" + re.escape(ruta.stem) + r"(?![\w-])", frase):
-            citados.add(ruta.stem)
+    esperados = {ruta.stem for ruta in archivos for orden in CODIGO.finditer(texto_visible(ruta))
+                 if (m := CIERRE.fullmatch(orden[1])) and m[1] == ruta.stem} - excluidos
+    citados = {ruta.stem for ruta in archivos
+               if re.search(r"(?<![\w-])" + re.escape(ruta.stem) + r"(?![\w-])", frase)}
     if citados != esperados:
         return False, f"la frase cita {sorted(citados)} y el cierre figura en {sorted(esperados)}"
-    return True, f"la frase enumera {', '.join(sorted(esperados))}"
+    if not re.search(r"\bel orquestador\s+comprueba\s+la\s+tabla\b", parrafo, re.I):
+        return False, "el párrafo omite la comprobación de la tabla por el orquestador"
+    return True, f"la frase cita {sorted(esperados)} y el párrafo exige la comprobación del orquestador"
 
 
 CASOS = {
@@ -78,9 +131,7 @@ class Analizador(argparse.ArgumentParser):
         self.exit(2, f"error de uso: {message}\n")
 
 
-def ejecutar_caso(kit, nombre, stack):
-    comprobar, _ = CASOS[nombre]
-    fixture = CHECKERS / "fixtures" / f"{stack}-{nombre}.yaml"
+def ejecutar_variante(kit, comprobar, stack, fixture):
     generador = kit / "sources" / CARPETAS[stack] / ".agents" / "actualizar.py"
     with TemporaryDirectory() as tmp:
         proyecto = Path(tmp).resolve()
@@ -96,6 +147,22 @@ def ejecutar_caso(kit, nombre, stack):
             detalle = diagnostico.splitlines()[0] if diagnostico else "sin diagnóstico"
             raise ValueError(f"generación con exit {proceso.returncode}: {detalle}")
         return comprobar(agents / "workflows", stack)
+
+
+def ejecutar_caso(kit, nombre, stack):
+    comprobar, _ = CASOS[nombre]
+    fixtures = sorted((CHECKERS / "fixtures").glob(f"{stack}-*.yaml"))
+    if not fixtures:
+        raise ValueError(f"no hay variantes para {stack}")
+    fallo = None
+    for fixture in fixtures:
+        try:
+            pasa, motivo = ejecutar_variante(kit, comprobar, stack, fixture)
+        except (OSError, ValueError) as error:
+            raise ValueError(f"(variante {fixture.stem}) {error}") from error
+        if not pasa and fallo is None:
+            fallo = f"(variante {fixture.stem}) {motivo}"
+    return (False, fallo) if fallo else (True, motivo)
 
 
 def main():

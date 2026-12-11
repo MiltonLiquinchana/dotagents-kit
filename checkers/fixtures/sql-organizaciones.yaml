@@ -30,7 +30,7 @@ nomenclatura:
   prefijo_parametro: p_
   prefijo_variable: v_
 integraciones:
-  gestion_usuarios: aplicacion
+  gestion_usuarios: organizaciones
 documentacion:
   url_api: http://localhost:5055
   variable_password: null

@@ -12,7 +12,7 @@ frontend:
 sonarqube:
   project_key: prueba-front
 integraciones:
-  gestion_usuarios: aplicacion
+  gestion_usuarios: organizaciones
   autenticacion: clerk
   variables_autenticacion: [CLERK_SECRET_KEY]
 herramientas:

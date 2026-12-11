@@ -27,25 +27,7 @@ api_error:
   campo_mensaje: message
   campo_codigo: null
 devops:
-  infraestructura: jenkins-kubernetes
-  jenkinsfile: devops/Jenkinsfile
-  nodos:
-    general: general
-    compilacion: compilacion
-    docker: docker
-  registry: ejemplo
-  entornos:
-    pruebas:
-      rama: pruebas
-      sufijo: qa
-      credencial_kubeconfig: id-ficticio
-      imagen: construir
-      desplegar: false
-  java_home_nodo: /opt/jdk-26
-  java_home_contenedor: /opt/jdk-26
-  jdk_url: https://jdk.example.invalid/jdk-26.tar.gz
-  slack_canal: null
-  credencial_bd_pruebas: null
+  infraestructura: ninguna
 nomenclatura:
   clase_aplicacion: "{AliasPascal}ServiceApplication"
 documentacion:
