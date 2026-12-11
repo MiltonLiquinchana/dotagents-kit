@@ -1,0 +1,40 @@
+version_esquema: 1
+proyecto:
+  nombre: prueba-sql
+  stack: mysql
+base_de_datos:
+  motor: mysql
+  version: "9.5.0"
+  nombre: Ejemplo
+  carpeta_notebooks: cuadernos
+notebooks:
+  tablas: Tablas.dbcnb
+conexiones: {}
+mcp:
+  base_de_datos: ejemplo
+herramientas:
+  codebase_memory: false
+git:
+  rama_base: null
+nomenclatura:
+  tablas: PascalCase
+  tablas_plural: true
+  columnas: PascalCase
+  clave_primaria: "{Entidad}Id"
+  prefijo_procedimiento: sp_
+  prefijo_funcion: fn_
+  prefijo_vista: vw_
+  prefijo_evento: ev_
+  prefijo_trigger: tr_
+  prefijo_indice: idx_
+  prefijo_parametro: p_
+  prefijo_variable: v_
+integraciones:
+  gestion_usuarios: aplicacion
+documentacion:
+  url_api: http://localhost:5055
+  variable_password: null
+  modelo_chat: null
+  modelo_contexto_grande: null
+  modelo_transformacion: null
+  timeout_chat: 120

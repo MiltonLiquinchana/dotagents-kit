@@ -52,8 +52,8 @@ los catálogos de workflows y qué hacer cuando el preflight se detiene.
 
 ## Para contribuir
 
-Ejecuta los seis `checkers/check-*.py` desde la raíz con
-`python3 -I -B checkers/<checker>.py` (sustituye `<checker>` por el nombre sin `.py`).
+Ejecuta `python3 -I -B checkers/run-all.py` desde la raíz para validar con todos los
+`checkers/check-*.py`.
 `check-stack.py` necesita PyYAML en el Python del sistema, por ejemplo mediante el paquete
 `python3-yaml`: con `-I` no se carga el site-packages del usuario.
 

@@ -1,0 +1,43 @@
+version_esquema: 1
+proyecto:
+  nombre: prueba-front
+  stack: nextjs
+frontend:
+  llamadas_api: servidor
+  framework: nextjs
+  version: "16.2.10"
+  gestor_paquetes: npm
+  eslint_config: eslint.agent.config.mjs
+  notificaciones: ninguna
+sonarqube:
+  project_key: prueba-front
+integraciones:
+  gestion_usuarios: aplicacion
+  autenticacion: clerk
+  variables_autenticacion: [CLERK_SECRET_KEY]
+herramientas:
+  codebase_memory: false
+  agent_browser: false
+git:
+  rama_base: null
+api_error:
+  campo_mensaje: message
+  campo_codigo: null
+nomenclatura:
+  controlador_interfaz: "{Entidad}ControllerInterface"
+  controlador_implementacion: "{Entidad}Controller"
+  servicio_interfaz: "{Entidad}Service"
+  servicio_implementacion: "{Entidad}ServiceImpl"
+  repositorio_interfaz: "{Entidad}ApiRepository"
+  repositorio_implementacion: "{Entidad}ApiRepositoryImpl"
+  modelo: "{Entidad}Model"
+  request: "{Entidad}Request"
+  response: "{Entidad}Response"
+  archivo_seccion_ui: "{nombre}-section.tsx"
+documentacion:
+  url_api: http://localhost:5055
+  variable_password: null
+  modelo_chat: null
+  modelo_contexto_grande: null
+  modelo_transformacion: null
+  timeout_chat: 120

@@ -22,8 +22,8 @@ Aquí se mantienen esas plantillas, su generador y su documentación.
 
 - Si algo es ambiguo, detente y pregunta.
 - Limita los cambios a la tarea pedida y conserva las marcas de filtrado de las plantillas.
-- Ejecuta desde la raíz los seis `checkers/check-*.py` con
-  `python3 -I -B checkers/<checker>.py`. `check-stack.py` necesita PyYAML en el Python del sistema
+- Ejecuta desde la raíz `python3 -I -B checkers/run-all.py` para validar con todos los
+  `checkers/check-*.py`. `check-stack.py` necesita PyYAML en el Python del sistema
   (por ejemplo, `python3-yaml`); `-I` excluye el site-packages del usuario.
 - Si cambias `herramientas/formulario-app/`, recompila y versiona `herramientas/formulario.html`.
 - Mantén `REGLAS_GUIA` de `herramientas/formulario.py` junto con el paso 4 de la guía.
